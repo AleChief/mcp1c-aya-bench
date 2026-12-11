@@ -23,7 +23,11 @@ def slot_name(ts: dict) -> str:
     return ts["toolset"] + (f'-{ts["version"]}' if ts["version"] else "")
 
 
-def prepare(ts: dict, config_id: str, mask: str, log) -> tuple[dict, list, Path]:
+def _size(path: Path) -> int:
+    return sum(f.stat().st_size for f in path.rglob("*") if f.is_file()) if path.exists() else 0
+
+
+def prepare(ts: dict, config_id: str, mask: str, log, results: Path | None = None) -> tuple[dict, list, Path]:
     """Start what the toolset needs; return (mcp servers for the agent, Server objects to stop, workspace)."""
     tset = env.manifest("toolsets", ts["toolset"])
     servers, live = {}, []
@@ -36,8 +40,12 @@ def prepare(ts: dict, config_id: str, mask: str, log) -> tuple[dict, list, Path]
         s = env.Server(sid, ts["version"], config_id)
         if s.m.get("index") and not (s.home / "index.done").exists():
             secs = s.index(mask)
-            (s.home / "index.done").write_text(json.dumps({"seconds": secs}), encoding="utf-8")
-            log(f"{sid} {ts['version']}: index {secs:.0f} s")
+            size = sum(_size(s.ws / d) for d in s.m.get("ignore_in_ws", [])) + _size(s.home)
+            info = {"seconds": round(secs, 1), "bytes": size, "mask": mask}
+            (s.home / "index.done").write_text(json.dumps(info), encoding="utf-8")
+            if results is not None:
+                (results / f"index-{sid}-{ts['version']}.json").write_text(json.dumps(info), encoding="utf-8")
+            log(f"{sid} {ts['version']}: index {secs:.0f} s, {size / 2**20:.0f} MiB")
         s.start_daemon(mask)
         servers[sid] = s.mcp_entry()
         live.append(s)
@@ -63,7 +71,7 @@ def run_suite(suite_path: Path, only_toolset: str | None = None, dry_run: bool =
         with open(logf, "a", encoding="utf-8") as fh:
             fh.write(line + "\n")
 
-    mask = mach["affinity"]["heavy"]
+    mask = mach["affinity"]["timing"]  # indexing time and server speed are measured: fixed P-cores
     for model_id in suite["models"]:
         model = env.manifest("models", model_id)
         for ts in expand_suite(suite):
@@ -86,7 +94,7 @@ def run_suite(suite_path: Path, only_toolset: str | None = None, dry_run: bool =
             log(f"{model_id} / {slot_name(ts)}: {len(todo)} sessions")
             if dry_run:
                 continue
-            servers, live, ws = prepare(ts, config_id, mask, log)
+            servers, live, ws = prepare(ts, config_id, mask, log, results)
             keep = [x for s in live for x in s.m.get("ignore_in_ws", [])]
             ib = None
             if any(x[0]["check"]["type"] == "query-result" for x in todo):
