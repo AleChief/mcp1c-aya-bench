@@ -1,0 +1,102 @@
+"""Download pinned server releases into bin_cache and verify them.
+
+A release is described in servers/<id>/server.yaml by `url` + `sha256` (the downloaded file) and `exe` (the program
+inside it). PyPI releases (`pypi: name==version`) go into their own virtual environment; PyPI serves its own hashes, so
+the check there is the installed version.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import subprocess
+import sys
+import tarfile
+import urllib.request
+import zipfile
+from pathlib import Path
+
+from . import env
+
+
+class IntegrityError(RuntimeError):
+    pass
+
+
+def sha256(path: Path) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def release_dir(server_id: str, version: str) -> Path:
+    return Path(env.machine()["bin_cache"]) / f"{server_id}-v{version}"
+
+
+def verify(server_id: str, version: str) -> None:
+    """Raise IntegrityError unless the cached release matches the manifest."""
+    v = env.manifest("servers", server_id)["versions"][version]
+    d = release_dir(server_id, version)
+    if v.get("url"):
+        f = d / v["url"].rsplit("/", 1)[1]
+        if not f.exists():
+            raise IntegrityError(f"{server_id} {version}: {f.name} not downloaded (python -m bench fetch)")
+        got = sha256(f)
+        if got != v["sha256"]:
+            raise IntegrityError(f"{server_id} {version}: sha256 {got} != {v['sha256']}")
+    elif v.get("pypi"):
+        exe = d / v["exe"]
+        if not exe.exists():
+            raise IntegrityError(f"{server_id} {version}: not installed (python -m bench fetch)")
+        name, want = v["pypi"].split("==")
+        py = d / ".venv" / "Scripts" / "python.exe"
+        out = subprocess.run([str(py), "-c", f"import importlib.metadata as m; print(m.version('{name}'))"],
+                             capture_output=True, text=True).stdout.strip()
+        if out != want:
+            raise IntegrityError(f"{server_id} {version}: installed {out or 'nothing'}, manifest {want}")
+
+
+def _extract(archive: Path, dest: Path) -> None:
+    if archive.suffix == ".zip":
+        with zipfile.ZipFile(archive) as z:
+            z.extractall(dest)
+    elif archive.name.endswith((".tar.gz", ".tgz")):
+        with tarfile.open(archive) as t:
+            t.extractall(dest, filter="data")
+
+
+def fetch(server_id: str, version: str) -> str:
+    v = env.manifest("servers", server_id)["versions"][version]
+    d = release_dir(server_id, version)
+    d.mkdir(parents=True, exist_ok=True)
+    if v.get("url"):
+        f = d / v["url"].rsplit("/", 1)[1]
+        if not f.exists():
+            tmp = f.with_suffix(f.suffix + ".part")
+            urllib.request.urlretrieve(v["url"], tmp)
+            if sha256(tmp) != v["sha256"]:
+                tmp.unlink()
+                raise IntegrityError(f"{server_id} {version}: downloaded file does not match sha256")
+            tmp.rename(f)
+        verify(server_id, version)
+        if v.get("exe") and not (d / v["exe"]).exists() and f.suffix != ".exe":
+            _extract(f, d)
+        return "ok"
+    if v.get("pypi"):
+        if not (d / v["exe"]).exists():
+            subprocess.run([sys.executable, "-m", "venv", str(d / ".venv")], check=True)
+            subprocess.run([str(d / ".venv" / "Scripts" / "python.exe"), "-m", "pip", "install", "-q", v["pypi"]], check=True)
+        verify(server_id, version)
+        return "ok"
+    return "nothing to fetch"
+
+
+def fetch_all() -> None:
+    for p in sorted((env.ROOT / "servers").glob("*/server.yaml")):
+        sid = p.parent.name
+        for version in env.manifest("servers", sid)["versions"]:
+            try:
+                print(f"{sid} {version}: {fetch(sid, version)}")
+            except Exception as e:  # noqa: BLE001 - report every server, then fail
+                print(f"{sid} {version}: FAILED {e}")

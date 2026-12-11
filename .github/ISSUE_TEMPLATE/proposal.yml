@@ -1,0 +1,27 @@
+name: Новая задача, сервер или модель
+description: Предложить шаблон задачи, MCP-сервер, модель или агент-клиент для стенда
+labels: ["proposal"]
+body:
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Что предлагаете
+      options:
+        - Шаблон задачи
+        - MCP-сервер
+        - Модель
+        - Агент-клиент
+        - Другое
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: Что и зачем
+      description: "Для задачи — какое трудное место она проверяет и как считается эталон без модели-судьи. Для сервера — выпуск, лицензия, как запускается и индексирует."
+    validations:
+      required: true
+  - type: textarea
+    id: check
+    attributes:
+      label: Как проверить
