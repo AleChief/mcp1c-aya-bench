@@ -52,12 +52,14 @@ def _subst(value, ctx: dict):
     return value
 
 
-def _items(spec: dict, root: Path, config_id: str) -> list:
+def _items(spec: dict, root: Path, config_id: str, used: set) -> list:
     args = dict(spec.get("args") or {})
     fn = _gen(spec["generator"])
     params = inspect.signature(fn).parameters
     if "config_id" in params:
         args["config_id"] = config_id
+    if "exclude" in params:
+        args["exclude"] = used  # places already taken by other templates of the set
     if "count" in params and "seed" in params:
         return fn(root, count=spec["count"], seed=spec["seed"], **args)
     items = fn(root, **args)
@@ -72,11 +74,14 @@ def _jsonable(x):
     raise TypeError(type(x))
 
 
-def expand(task: dict, root: Path, config_id: str) -> list[dict]:
+def expand(task: dict, root: Path, config_id: str, used: set | None = None) -> list[dict]:
     specs = task["instances"] if isinstance(task["instances"], list) else [task["instances"]]
-    out = []
+    out, seen = [], set()
     for spec in specs:
-        for item in _items(spec, root, config_id):
+        used = used if used is not None else set()
+        for item in _items(spec, root, config_id, used):
+            if isinstance(item, dict) and "file" in item and "procedure" in item:
+                used.add((item["file"], item["procedure"]))
             ctx = {"item": item}
             ctx.update({k: _subst(v, ctx) for k, v in (task.get("vars") or {}).items()})
             if "from_item" in task["truth"]:
@@ -86,6 +91,10 @@ def expand(task: dict, root: Path, config_id: str) -> list[dict]:
                 truth = _gen(task["truth"]["generator"])(root, **truth_args)
             key = json.dumps({k: v for k, v in ctx.items() if k != "item"}, ensure_ascii=False, sort_keys=True)
             iid = f'{task["id"]}#{hashlib.sha1(key.encode()).hexdigest()[:8]}'
+            if iid in seen:
+                print(f"warning: {iid} drawn twice, kept once")
+                continue
+            seen.add(iid)
             out.append({"instance": iid, "task": task["id"], "block": task["block"], "hard_class": task.get("hard_class", ""),
                         "access": task.get("access", "read"), "vars": json.loads(key), "prompt": _subst(task["prompt"], ctx),
                         "truth": json.loads(json.dumps(truth, default=_jsonable, ensure_ascii=False)),
@@ -97,11 +106,11 @@ def expand(task: dict, root: Path, config_id: str) -> list[dict]:
 def freeze(config_id: str, out_dir: Path, block: str | None = None) -> list[dict]:
     root = Path(env.config_paths(config_id)["xml"])
     out_dir.mkdir(parents=True, exist_ok=True)
-    all_inst = []
+    all_inst, used = [], set()
     for t in all_tasks(block):
         if t.get("configs") and config_id not in t["configs"]:
             continue
-        for inst in expand(t, root, config_id):
+        for inst in expand(t, root, config_id, used):
             (out_dir / f'{inst["instance"].replace("#", "__")}.json').write_text(
                 json.dumps(inst, ensure_ascii=False, indent=1), encoding="utf-8")
             all_inst.append(inst)
