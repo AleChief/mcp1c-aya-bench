@@ -1,0 +1,172 @@
+"""Benchmark environment: machine settings, manifests, workspaces and server processes."""
+
+from __future__ import annotations
+
+import ctypes
+import os
+import shutil
+import subprocess
+import time
+from pathlib import Path
+
+import yaml
+
+ROOT = Path(__file__).resolve().parent.parent
+BELOW_NORMAL = 0x00004000
+
+
+def load_yaml(path: Path) -> dict:
+    return yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
+
+
+def machine() -> dict:
+    p = ROOT / "machine.yaml"
+    if not p.exists():
+        raise SystemExit("machine.yaml not found: copy machine.example.yaml and edit paths")
+    return load_yaml(p)
+
+
+def manifest(kind: str, ident: str) -> dict:
+    """kind: models | clients | toolsets | configs | servers."""
+    p = ROOT / kind / ident / "server.yaml" if kind == "servers" else ROOT / kind / f"{ident}.yaml"
+    return load_yaml(p)
+
+
+def config_paths(config_id: str) -> dict:
+    return machine()["configs"][config_id]
+
+
+# --- CPU placement ---------------------------------------------------------------------------
+
+def set_affinity(pid: int, mask_hex: str) -> None:
+    PROCESS_SET_INFORMATION, PROCESS_QUERY_INFORMATION = 0x0200, 0x0400
+    k32 = ctypes.windll.kernel32
+    h = k32.OpenProcess(PROCESS_SET_INFORMATION | PROCESS_QUERY_INFORMATION, False, pid)
+    if not h:
+        return
+    try:
+        k32.SetProcessAffinityMask(h, ctypes.c_size_t(int(mask_hex, 16)))
+    finally:
+        k32.CloseHandle(h)
+
+
+def run_placed(cmd: list[str], mask: str, log: Path, env: dict | None = None, cwd: str | None = None) -> float:
+    """Run to completion at below-normal priority on the given cores; return wall seconds."""
+    t0 = time.perf_counter()
+    with open(log, "ab") as fh:
+        p = subprocess.Popen(cmd, stdout=fh, stderr=subprocess.STDOUT, env={**os.environ, **(env or {})}, cwd=cwd,
+                             creationflags=BELOW_NORMAL)
+        set_affinity(p.pid, mask)
+        rc = p.wait()
+    if rc != 0:
+        raise RuntimeError(f"{cmd[0]} exited with {rc}, see {log}")
+    return time.perf_counter() - t0
+
+
+# --- workspaces ------------------------------------------------------------------------------
+
+def _git(ws: Path, *args: str, check: bool = True) -> str:
+    cmd = ["git", "-C", str(ws), "-c", "core.autocrlf=false", "-c", "core.quotepath=false",
+           "-c", "user.name=bench", "-c", "user.email=bench@localhost", *args]
+    return subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", check=check).stdout
+
+
+def workspace(config_id: str, slot: str, source: str = "xml", ignore: list[str] = ()) -> Path:
+    """A private copy of the configuration sources for one server version (slot), kept as a git repo
+    so that agent edits are reset in seconds and the agent's diff is exact."""
+    ws = Path(machine()["workspaces"]) / config_id / slot
+    if (ws / ".git").exists():
+        return ws
+    src = Path(config_paths(config_id)[source])
+    ws.mkdir(parents=True, exist_ok=True)
+    subprocess.run(["robocopy", str(src), str(ws), "/MIR", "/XD", ".git", ".code-index", ".claude",
+                    "/XF", "CLAUDE.md", "/NFL", "/NDL", "/NJH", "/NJS", "/NP", "/MT:4"], capture_output=True)
+    (ws / ".gitignore").write_text("\n".join(list(ignore) + [".bench/"]) + "\n", encoding="utf-8")
+    _git(ws, "init", "-q")
+    _git(ws, "add", "-A")
+    _git(ws, "commit", "-q", "-m", "sources")
+    return ws
+
+
+def reset(ws: Path, keep: list[str] = ()) -> None:
+    _git(ws, "checkout", "-q", "--", ".")
+    _git(ws, "clean", "-q", "-fd", *[x for k in keep for x in ("-e", k)])
+
+
+def diff(ws: Path) -> str:
+    _git(ws, "add", "-A", "-N")
+    return _git(ws, "diff")
+
+
+# --- servers ---------------------------------------------------------------------------------
+
+class Server:
+    """One server version bound to one workspace."""
+
+    def __init__(self, server_id: str, version: str, config_id: str):
+        self.m = manifest("servers", server_id)
+        self.id, self.version, self.config_id = server_id, version, config_id
+        v = self.m["versions"][version]
+        mach = machine()
+        self.bin = Path(mach["bin_cache"]) / f"{server_id}-v{version}"
+        self.exe = str(self.bin / v["exe"]) if v.get("exe") else ""
+        self.ws = workspace(config_id, f"{server_id}-{version}", self.m.get("source", "xml"), self.m.get("ignore_in_ws", []))
+        self.home = Path(mach["work"]) / "homes" / config_id / f"{server_id}-{version}"
+        self.home.mkdir(parents=True, exist_ok=True)
+        self.daemon: subprocess.Popen | None = None
+
+    def fmt(self, s: str) -> str:
+        return (s.replace("{exe}", self.exe).replace("{ws_fwd}", self.ws.as_posix()).replace("{ws}", str(self.ws))
+                 .replace("{home}", str(self.home)))
+
+    def index(self, mask: str) -> float | None:
+        if not self.m.get("index"):
+            return None
+        return run_placed([self.fmt(x) for x in self.m["index"]], mask, self.home / "index.log",
+                          env={k: self.fmt(v) for k, v in (self.m.get("daemon", {}).get("env") or {}).items()})
+
+    def start_daemon(self, mask: str, timeout_s: int = 1800) -> None:
+        d = self.m.get("daemon")
+        if not d:
+            return
+        for name, text in (d.get("files") or {}).items():
+            (self.home / name).write_text(self.fmt(text), encoding="utf-8")
+        ready = d.get("ready_log") or {}
+        log = self.home / ready.get("file", "daemon.log")
+        if log.exists():
+            log.unlink()
+        self.daemon = subprocess.Popen([self.fmt(x) for x in d["command"]], cwd=self.home,
+                                       env={**os.environ, **{k: self.fmt(v) for k, v in (d.get("env") or {}).items()}},
+                                       stdout=open(self.home / "daemon.out", "ab"), stderr=subprocess.STDOUT,
+                                       creationflags=BELOW_NORMAL)
+        set_affinity(self.daemon.pid, mask)
+        deadline = time.time() + timeout_s
+        while ready and time.time() < deadline:
+            if log.exists() and ready["text"] in log.read_text(encoding="utf-8", errors="replace"):
+                return
+            if self.daemon.poll() is not None:
+                raise RuntimeError(f"{self.id} daemon exited, see {self.home}")
+            time.sleep(3)
+        if ready:
+            raise TimeoutError(f"{self.id} daemon not ready in {timeout_s} s")
+
+    def stop_daemon(self) -> None:
+        if self.daemon and self.daemon.poll() is None:
+            d = self.m["daemon"]
+            subprocess.run([self.exe, "daemon", "stop"], env={**os.environ, **{k: self.fmt(v) for k, v in d["env"].items()}},
+                           capture_output=True, timeout=60)
+            try:
+                self.daemon.wait(60)
+            except subprocess.TimeoutExpired:
+                self.daemon.kill()
+
+    def mcp_entry(self) -> dict:
+        m = self.m["mcp"]
+        if "url" in m:
+            return {"url": m["url"]}
+        return {"command": [self.fmt(x) for x in m["command"]], "cwd": self.fmt(m.get("cwd", "")) or None,
+                "env": {k: self.fmt(v) for k, v in (m.get("env") or {}).items()}}
+
+
+def which_ok(name: str) -> bool:
+    return shutil.which(name) is not None

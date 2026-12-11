@@ -1,0 +1,11 @@
+# Local paths. Copy to machine.yaml (not committed) and edit.
+bin_cache: C:/bench/bin            # downloaded server releases: <server>-<version>/
+work: C:/bench/work                # indexes, caches, copies of dumps
+results: ./results
+rg: rg                              # ripgrep executable
+configs:
+  bp-3.0.210.11:
+    xml: C:/dumps/bp30-xml          # Configurator XML dump (DumpConfigToFiles)
+    edt: C:/dumps/bp30-edt          # EDT project (folder with src/Configuration/Configuration.mdo)
+  crm-3.1.38.5:
+    xml: C:/dumps/crm_full

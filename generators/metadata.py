@@ -1,0 +1,231 @@
+"""Ground truth from configuration metadata: Configurator XML dump or 1C:EDT project.
+
+The truth is computed from the user's own dump, so tasks are not tied to a configuration version.
+Only names are compared (attributes, tabular sections and their columns, register dimensions/resources).
+"""
+
+from __future__ import annotations
+
+import random
+import xml.etree.ElementTree as ET
+from functools import lru_cache
+from pathlib import Path
+
+# kind -> folder name (identical in XML dumps and EDT projects)
+FOLDERS = {
+    "Catalog": "Catalogs",
+    "Document": "Documents",
+    "AccumulationRegister": "AccumulationRegisters",
+    "InformationRegister": "InformationRegisters",
+    "AccountingRegister": "AccountingRegisters",
+    "ChartOfCharacteristicTypes": "ChartsOfCharacteristicTypes",
+    "DataProcessor": "DataProcessors",
+    "Report": "Reports",
+    "Enum": "Enums",
+    "CommonModule": "CommonModules",
+}
+
+# Russian singular / plural names of kinds, used by spelling tasks and answer normalisation
+RU_SINGULAR = {
+    "Catalog": "Справочник", "Document": "Документ", "AccumulationRegister": "РегистрНакопления",
+    "InformationRegister": "РегистрСведений", "AccountingRegister": "РегистрБухгалтерии",
+    "ChartOfCharacteristicTypes": "ПланВидовХарактеристик", "DataProcessor": "Обработка", "Report": "Отчет",
+    "Enum": "Перечисление", "CommonModule": "ОбщийМодуль",
+}
+RU_PLURAL = {
+    "Catalog": "Справочники", "Document": "Документы", "AccumulationRegister": "РегистрыНакопления",
+    "InformationRegister": "РегистрыСведений", "AccountingRegister": "РегистрыБухгалтерии",
+    "ChartOfCharacteristicTypes": "ПланыВидовХарактеристик", "DataProcessor": "Обработки", "Report": "Отчеты",
+    "Enum": "Перечисления", "CommonModule": "ОбщиеМодули",
+}
+EN_PLURAL = {k: v for k, v in FOLDERS.items()}
+
+MEMBER_FIELDS = ("attributes", "tabular_sections", "dimensions", "resources")
+
+
+def detect_format(root: Path) -> str:
+    root = Path(root)
+    if (root / "Configuration.xml").exists():
+        return "xml"
+    if (root / "src" / "Configuration" / "Configuration.mdo").exists() or (root / "Configuration" / "Configuration.mdo").exists():
+        return "edt"
+    raise ValueError(f"{root}: neither Configuration.xml nor Configuration.mdo found")
+
+
+def _edt_src(root: Path) -> Path:
+    return root / "src" if (root / "src" / "Configuration").exists() else root
+
+
+def list_objects(root: Path, kind: str) -> list[str]:
+    root = Path(root)
+    folder = FOLDERS[kind]
+    if detect_format(root) == "xml":
+        return sorted(p.stem for p in (root / folder).glob("*.xml"))
+    base = _edt_src(root) / folder
+    return sorted(p.name for p in base.iterdir() if (p / f"{p.name}.mdo").exists()) if base.exists() else []
+
+
+def pick_objects(root: Path, kind: str, count: int, seed: int) -> list[str]:
+    names = list_objects(root, kind)
+    rnd = random.Random(seed)
+    return sorted(rnd.sample(names, min(count, len(names))))
+
+
+def _local(tag: str) -> str:
+    return tag.rsplit("}", 1)[-1]
+
+
+def _child(el: ET.Element, name: str) -> ET.Element | None:
+    for c in el:
+        if _local(c.tag) == name:
+            return c
+    return None
+
+
+def _xml_name(el: ET.Element) -> str:
+    props = _child(el, "Properties")
+    name = _child(props, "Name") if props is not None else None
+    return (name.text or "").strip() if name is not None else ""
+
+
+@lru_cache(maxsize=4096)
+def _members_xml(path: str) -> dict:
+    tree = ET.parse(path)
+    obj = next(iter(tree.getroot()))  # <MetaDataObject><Document>...
+    out = {"attributes": [], "tabular_sections": {}, "dimensions": [], "resources": []}
+    children = _child(obj, "ChildObjects")
+    if children is None:
+        return out
+    for c in children:
+        tag = _local(c.tag)
+        if tag == "Attribute":
+            out["attributes"].append(_xml_name(c))
+        elif tag == "Dimension":
+            out["dimensions"].append(_xml_name(c))
+        elif tag == "Resource":
+            out["resources"].append(_xml_name(c))
+        elif tag == "TabularSection":
+            cols = []
+            ts_children = _child(c, "ChildObjects")
+            if ts_children is not None:
+                cols = [_xml_name(a) for a in ts_children if _local(a.tag) == "Attribute"]
+            out["tabular_sections"][_xml_name(c)] = cols
+    return out
+
+
+@lru_cache(maxsize=4096)
+def _members_mdo(path: str) -> dict:
+    root = ET.parse(path).getroot()
+    out = {"attributes": [], "tabular_sections": {}, "dimensions": [], "resources": []}
+
+    def name_of(el):
+        n = _child(el, "name")
+        return (n.text or "").strip() if n is not None else ""
+
+    for c in root:
+        tag = _local(c.tag)
+        if tag == "attributes":
+            out["attributes"].append(name_of(c))
+        elif tag == "dimensions":
+            out["dimensions"].append(name_of(c))
+        elif tag == "resources":
+            out["resources"].append(name_of(c))
+        elif tag == "tabularSections":
+            out["tabular_sections"][name_of(c)] = [name_of(a) for a in c if _local(a.tag) == "attributes"]
+    return out
+
+
+def members(root: Path, kind: str, name: str) -> dict:
+    root = Path(root)
+    folder = FOLDERS[kind]
+    if detect_format(root) == "xml":
+        return _members_xml(str(root / folder / f"{name}.xml"))
+    return _members_mdo(str(_edt_src(root) / folder / name / f"{name}.mdo"))
+
+
+def spellings(kind: str, name: str) -> dict[str, str]:
+    """Ways an agent writes the same object name; key = spelling id."""
+    return {
+        "canonical": f"{RU_SINGULAR[kind]}.{name}",
+        "ru_plural": f"{RU_PLURAL[kind]}.{name}",
+        "en_singular": f"{kind}.{name}",
+        "en_plural": f"{EN_PLURAL[kind]}.{name}",
+        "lower": f"{RU_SINGULAR[kind]}.{name}".lower(),
+        "bare": name,
+    }
+
+
+# --- document register records and event subscriptions (Configurator XML) ---------------------
+
+def _props(path: Path) -> ET.Element:
+    obj = next(iter(ET.parse(path).getroot()))
+    return _child(obj, "Properties")
+
+
+def register_records(root: Path, document: str) -> list[str]:
+    """Registers a document may write movements to (Document.RegisterRecords), as 'AccumulationRegister.Name'."""
+    props = _props(Path(root) / "Documents" / f"{document}.xml")
+    rr = _child(props, "RegisterRecords")
+    return sorted((i.text or "").strip() for i in rr) if rr is not None else []
+
+
+def documents_with_register_records(root: Path, minimum: int = 2, maximum: int = 8) -> list[str]:
+    out = []
+    for name in list_objects(root, "Document"):
+        n = len(register_records(root, name))
+        if minimum <= n <= maximum:
+            out.append(name)
+    return out
+
+
+@lru_cache(maxsize=1)
+def _defined_types(root: str) -> dict[str, set[str]]:
+    out = {}
+    for p in (Path(root) / "DefinedTypes").glob("*.xml"):
+        props = _props(p)
+        t = _child(props, "Type")
+        out[p.stem] = {(x.text or "").strip().removeprefix("cfg:") for x in t if _local(x.tag) == "Type"} if t is not None else set()
+    return out
+
+
+@lru_cache(maxsize=1)
+def subscriptions(root: str) -> list[dict]:
+    """All event subscriptions with their sources expanded: direct types, type sets (all objects of a kind)
+    and defined types."""
+    out = []
+    for p in sorted((Path(root) / "EventSubscriptions").glob("*.xml")):
+        props = _props(p)
+        src = _child(props, "Source")
+        direct, kinds, defined = set(), set(), set()
+        for x in (src if src is not None else []):
+            text = (x.text or "").strip().removeprefix("cfg:")
+            if _local(x.tag) == "Type":
+                direct.add(text)
+            elif text.startswith("DefinedType."):
+                defined.add(text.split(".", 1)[1])
+            else:
+                kinds.add(text)  # e.g. CatalogObject -> every catalog object
+        out.append({"name": _xml_name(next(iter(ET.parse(p).getroot()))), "event": (_child(props, "Event").text or "").strip(),
+                    "handler": (_child(props, "Handler").text or "").strip(), "direct": direct, "kinds": kinds,
+                    "defined": defined})
+    return out
+
+
+def subscriptions_for(root: Path, kind: str, name: str, events: tuple[str, ...] = ("BeforeWrite", "OnWrite")) -> list[dict]:
+    """Subscriptions fired for an object, e.g. kind='Catalog' -> source type 'CatalogObject.<name>'."""
+    obj_type = f"{kind}Object.{name}"
+    dts = _defined_types(str(root))
+    res = []
+    for s in subscriptions(str(root)):
+        if s["event"] not in events:
+            continue
+        how = None
+        if obj_type in s["direct"]:
+            how = "direct"
+        elif f"{kind}Object" in s["kinds"]:
+            how = "all-of-kind"
+        elif any(obj_type in dts.get(d, set()) for d in s["defined"]):
+            how = "defined-type"
+        if how:
+            res.append({"subscription": s["name"], "event": s["event"], "handler": s["handler"], "how": how})
+    return sorted(res, key=lambda r: r["subscription"])

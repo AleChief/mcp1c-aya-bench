@@ -1,0 +1,102 @@
+"""Run a suite: models x toolsets(+versions) x frozen instances x repeats. Resumable: finished runs are skipped."""
+
+from __future__ import annotations
+
+import json
+import random
+import time
+from pathlib import Path
+
+from . import agent, check, env, tasks
+
+
+def expand_suite(suite: dict) -> list[dict]:
+    """Toolset entries: {toolset: regsorm, version: "1.19.15"} or {toolset: baseline}."""
+    out = []
+    for ts in suite["toolsets"]:
+        ts = ts if isinstance(ts, dict) else {"toolset": ts}
+        out.append({"toolset": ts["toolset"], "version": str(ts.get("version", "")) or None})
+    return out
+
+
+def slot_name(ts: dict) -> str:
+    return ts["toolset"] + (f'-{ts["version"]}' if ts["version"] else "")
+
+
+def prepare(ts: dict, config_id: str, mask: str, log) -> tuple[dict, list, Path]:
+    """Start what the toolset needs; return (mcp servers for the agent, Server objects to stop, workspace)."""
+    tset = env.manifest("toolsets", ts["toolset"])
+    servers, live = {}, []
+    if not tset["servers"]:
+        ws = env.workspace(config_id, "baseline")
+        return servers, live, ws
+    for sid in tset["servers"]:
+        s = env.Server(sid, ts["version"], config_id)
+        if s.m.get("index") and not (s.home / "index.done").exists():
+            secs = s.index(mask)
+            (s.home / "index.done").write_text(json.dumps({"seconds": secs}), encoding="utf-8")
+            log(f"{sid} {ts['version']}: index {secs:.0f} s")
+        s.start_daemon(mask)
+        servers[sid] = s.mcp_entry()
+        live.append(s)
+    return servers, live, live[0].ws
+
+
+def run_suite(suite_path: Path, only_toolset: str | None = None, dry_run: bool = False) -> None:
+    suite = env.load_yaml(suite_path)
+    mach = env.machine()
+    config_id = suite["config"]
+    frozen = Path(mach["work"]) / "frozen" / suite["frozen"]
+    instances = tasks.load_frozen(frozen)
+    if suite.get("blocks"):
+        instances = [i for i in instances if i["block"] in suite["blocks"]]
+    results = Path(mach["results"]) / suite["id"]
+    results.mkdir(parents=True, exist_ok=True)
+    logf = results / "run.log"
+
+    def log(msg: str) -> None:
+        line = f"[{time.strftime('%H:%M:%S')}] {msg}"
+        print(line, flush=True)
+        with open(logf, "a", encoding="utf-8") as fh:
+            fh.write(line + "\n")
+
+    mask = mach["affinity"]["heavy"]
+    for model_id in suite["models"]:
+        model = env.manifest("models", model_id)
+        for ts in expand_suite(suite):
+            if only_toolset and slot_name(ts) != only_toolset:
+                continue
+            tset = env.manifest("toolsets", ts["toolset"])
+            todo = []
+            for inst in instances:
+                for rep in range(1, suite["repeats"] + 1):
+                    out = results / model_id / slot_name(ts) / inst["instance"].replace("#", "__") / f"run{rep}"
+                    if not (out / "score.json").exists():
+                        todo.append((inst, rep, out))
+            if not todo:
+                continue
+            random.Random(suite.get("seed", 0)).shuffle(todo)
+            log(f"{model_id} / {slot_name(ts)}: {len(todo)} sessions")
+            if dry_run:
+                continue
+            servers, live, ws = prepare(ts, config_id, mask, log)
+            keep = [x for s in live for x in s.m.get("ignore_in_ws", [])]
+            try:
+                for inst, rep, out in todo:
+                    access = inst.get("access", "read")
+                    builtins = tset["builtins"]["write" if access == "write" else "read"]
+                    meta = agent.run_session(inst["prompt"], model["model"], servers, builtins, ws, out,
+                                             int(inst["budget"]["minutes"] * 60))
+                    sc = check.score(inst, meta.get("answer", ""))
+                    sc.update({"instance": inst["instance"], "task": inst["task"], "block": inst["block"],
+                               "hard_class": inst["hard_class"], "toolset": ts["toolset"], "version": ts["version"],
+                               "model": model_id, "run": rep})
+                    if access == "write":
+                        (out / "diff.patch").write_text(env.diff(ws), encoding="utf-8")
+                        env.reset(ws, keep)
+                    (out / "score.json").write_text(json.dumps(sc, ensure_ascii=False, indent=1), encoding="utf-8")
+                    log(f"  {inst['instance']} run{rep}: passed={sc['passed']} r={sc.get('recall')} p={sc.get('precision')} "
+                        f"{meta['wall_s']} s, calls={meta['tool_calls']}, out_tok={meta['output_tokens']}")
+            finally:
+                for s in live:
+                    s.stop_daemon()

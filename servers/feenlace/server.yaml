@@ -1,0 +1,10 @@
+id: feenlace
+name: feenlace/mcp-1c
+source: xml
+capabilities: [read]
+versions:
+  "1.24.7": {date: 2026-11-25, url: "https://github.com/feenlace/mcp-1c/releases/download/v1.24.7/mcp-1c-windows-amd64.exe",
+             sha256: 327498e1ed5f658e2871ea2dc9093881fbd3bd39d1c9ad13f15bba3f1eb1e1c7, exe: mcp-1c-windows-amd64.exe}
+  # "12.12": release if published on 12.12, otherwise a build of main (commit and sha256 recorded here)
+index: ["{exe}", "--dump", "{ws}", "--cache-dir", "{home}", "--build-index"]
+mcp: {command: ["{exe}", "--dump", "{ws}", "--cache-dir", "{home}", "--quiet"], env: {MCP_1C_NO_TTY: "1"}}

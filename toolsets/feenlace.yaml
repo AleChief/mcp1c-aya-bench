@@ -1,0 +1,3 @@
+id: feenlace
+servers: [feenlace]
+builtins: {read: [Read, Grep, Glob], write: [Read, Grep, Glob, Edit, Write]}

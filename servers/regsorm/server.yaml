@@ -1,0 +1,27 @@
+id: regsorm
+name: Regsorm/code-index-mcp (bsl-indexer)
+source: xml
+capabilities: [read]
+versions:
+  "1.18.0":  {date: 2026-11-26, url: "https://github.com/Regsorm/code-index-mcp/releases/download/v1.18.0/bsl-indexer-windows-x64.zip",
+              sha256: a141cd751904f3c2def94a9f3c823aa989735a3df4ab641f34a5a010d710b4eb, exe: bsl-indexer.exe}
+  "1.19.15": {date: 2026-12-10, url: "https://github.com/Regsorm/code-index-mcp/releases/download/v1.19.15/bsl-indexer-windows-x64.zip",
+              sha256: 0e8086354df31611072c119cadc252648c3614f452deef48a6449845a1e152ff, exe: bsl-indexer.exe}
+# index lives in {ws}/.code-index; the daemon (one per CODE_INDEX_HOME) serves `serve` sessions
+index: ["{exe}", "index", "{ws}", "--force"]
+daemon:
+  command: ["{exe}", "daemon", "run"]
+  env: {CODE_INDEX_HOME: "{home}"}
+  files:
+    daemon.toml: |
+      [daemon]
+      http_port = 0
+      max_concurrent_initial = 1
+
+      [[paths]]
+      path = "{ws_fwd}"
+      alias = "default"
+      language = "bsl"
+  ready_log: {file: daemon.log, text: "слежение за файлами включено"}
+mcp: {command: ["{exe}", "serve", "--path", "{ws}"], env: {CODE_INDEX_HOME: "{home}"}}
+ignore_in_ws: [.code-index]

@@ -1,0 +1,5 @@
+id: sonnet
+model: claude-sonnet-5-5        # exact id is recorded per session from the transcript (answered_by)
+client: claude-code
+# USD per million tokens, for cost estimates only (subscription runs are not billed per token)
+price: {input: 3.0, cache_read: 0.3, cache_write: 3.75, output: 15.0}

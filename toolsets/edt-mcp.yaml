@@ -1,0 +1,3 @@
+id: edt-mcp
+servers: [edt-mcp]
+builtins: {read: [Read, Grep, Glob], write: [Read, Grep, Glob, Edit, Write]}

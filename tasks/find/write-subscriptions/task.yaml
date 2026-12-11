@@ -1,0 +1,17 @@
+id: find.write-subscriptions
+block: find
+hard_class: incomplete-answer   # subscriptions fire for "all catalogs" or via defined types, not only by direct source
+access: read
+instances: {generator: metadata.pick_objects, args: {kind: Catalog}, count: 3, seed: 21}
+vars: {object: "{item}"}
+prompt: |
+  В текущем каталоге — выгрузка конфигурации 1С:Предприятие в файлы.
+  Какие подписки на события срабатывают при записи элемента справочника «{object}» (события «Перед записью» и
+  «При записи»)? Для каждой укажи процедуру-обработчик. Коротко объясни, как ты это установил.
+  В конце ответа приведи JSON-блок ровно такого вида:
+  ```json
+  {"subscriptions": [{"name": "ИмяПодписки", "handler": "ОбщийМодуль.Имя.Процедура"}]}
+  ```
+truth: {generator: metadata.subscriptions_for, args: {kind: Catalog, name: "{object}"}}
+check: {type: set, field: subscriptions, key: name, truth_key: subscription, pass: {recall: 0.9, precision: 0.9}}
+budget: {minutes: 10}

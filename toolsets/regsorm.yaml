@@ -1,0 +1,3 @@
+id: regsorm
+servers: [regsorm]
+builtins: {read: [Read, Grep, Glob], write: [Read, Grep, Glob, Edit, Write]}

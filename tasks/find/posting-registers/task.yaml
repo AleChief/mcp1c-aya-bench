@@ -1,0 +1,16 @@
+id: find.posting-registers
+block: find
+hard_class: ""              # neutral: declared metadata, readable without any tool
+access: read
+instances: {generator: metadata.documents_with_register_records, args: {minimum: 3, maximum: 8}, count: 3, seed: 11}
+vars: {object: "{item}"}
+prompt: |
+  В текущем каталоге — выгрузка конфигурации 1С:Предприятие в файлы.
+  Документ «{object}»: в какие регистры он записывает движения? Коротко объясни, откуда это видно.
+  В конце ответа приведи JSON-блок ровно такого вида:
+  ```json
+  {"registers": ["РегистрНакопления.Имя", "РегистрСведений.Имя"]}
+  ```
+truth: {generator: metadata.register_records, args: {document: "{object}"}}
+check: {type: set, field: registers, normalize: md-ref, pass: {recall: 1.0, precision: 1.0}}
+budget: {minutes: 10}

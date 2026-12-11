@@ -1,0 +1,9 @@
+id: edt-mcp
+name: DitriXNew/EDT-MCP
+source: edt
+capabilities: [read, write]
+versions:
+  "2.26.1": {date: 2026-11-19, url: "https://github.com/DitriXNew/EDT-MCP/releases/download/v2.26.1/MCP-EDT.v2.26.1.zip",
+             sha256: 457cc11b407cf5ebff1f8456143f5924c7521a8db8930a0bbf318a4bce3340a4}
+# runs inside a dedicated 1C:EDT 2026.2.2 installation; the plugin serves HTTP
+mcp: {url: "http://127.0.0.1:{port}/mcp"}
