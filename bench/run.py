@@ -31,6 +31,8 @@ def prepare(ts: dict, config_id: str, mask: str, log) -> tuple[dict, list, Path]
         ws = env.workspace(config_id, "baseline")
         return servers, live, ws
     for sid in tset["servers"]:
+        from .fetch import verify
+        verify(sid, ts["version"])  # a release whose sha256 does not match is never started
         s = env.Server(sid, ts["version"], config_id)
         if s.m.get("index") and not (s.home / "index.done").exists():
             secs = s.index(mask)

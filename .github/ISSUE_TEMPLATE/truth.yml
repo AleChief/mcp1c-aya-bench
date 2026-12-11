@@ -1,0 +1,35 @@
+name: Эталон или проверка неверны
+description: Агент ответил верно, а проверка не засчитала, или наоборот
+labels: ["truth"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Спасибо! Выдержки из журнала сеанса — только нужные строки: в журнале код конфигурации 1С, его не публикуем целиком.
+  - type: input
+    id: instance
+    attributes:
+      label: Экземпляр задачи
+      description: "Идентификатор из score.json, например query.add-field#2a4a53f9"
+    validations:
+      required: true
+  - type: input
+    id: setup
+    attributes:
+      label: Конфигурация, сервер, модель
+      placeholder: "bp-3.0.210.11, regsorm 1.19.15, sonnet"
+    validations:
+      required: true
+  - type: textarea
+    id: answer
+    attributes:
+      label: Что ответил или поменял агент
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Почему эталон или проверка неверны
+      description: "Ссылка на объект или строку модуля выгрузки, по которой это видно"
+    validations:
+      required: true
