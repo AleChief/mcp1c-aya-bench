@@ -1,0 +1,7 @@
+id: claude-code
+runner: bench.agent:run_session
+auth: subscription          # ANTHROPIC_* variables are removed from the environment
+notes: >
+  Headless `claude -p` with --strict-mcp-config; built-in tools outside the toolset are disallowed;
+  ToolSearch stays enabled (default for users: MCP tools are deferred behind it).
+  The agent's working directory must have no CLAUDE.md / .claude up the directory chain.

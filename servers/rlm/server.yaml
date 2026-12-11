@@ -1,0 +1,8 @@
+id: rlm
+name: Dach-Coin/rlm-tools-bsl
+source: xml
+capabilities: [read]
+versions:
+  "1.53.0": {date: 2026-11-26, pypi: "rlm-tools-bsl==1.53.0", exe: .venv/Scripts/rlm-tools-bsl.exe}
+mcp: {command: ["{exe}", "--transport", "stdio"], cwd: "{ws}"}
+notes: executes agent-written Python over the sources; run only against a disposable workspace copy

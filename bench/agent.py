@@ -1,0 +1,126 @@
+"""One agent session: Claude Code headless (`claude -p`) with a given model and toolset.
+
+Adapted from prism-edt-agent/stand/agent.py (MIT). The client is described by clients/claude-code.yaml;
+other clients (Codex CLI, OpenCode) plug in with the same run_session() contract.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import subprocess
+import time
+from collections import Counter
+from pathlib import Path
+
+# Claude Code built-in tools. A toolset enables a subset; everything else is disallowed.
+BUILTIN_ALL = [
+    "Bash", "PowerShell", "Read", "Edit", "Write", "NotebookEdit", "Glob", "Grep", "WebFetch", "WebSearch",
+    "Agent", "Task", "TodoWrite", "Skill", "CronCreate", "CronDelete", "CronList", "DesignSync", "EnterWorktree",
+    "ExitWorktree", "ListAgents", "Monitor", "PushNotification", "RemoteTrigger", "ReportFindings", "ScheduleWakeup",
+    "SendMessage", "TaskStop", "ToolSearch", "Workflow", "McpTaskCheck", "EnterPlanMode", "ExitPlanMode",
+    "AskUserQuestion", "LSP",
+]
+
+
+def mcp_config(servers: dict[str, dict], path: Path) -> Path:
+    """servers: alias -> {"command": [...], "cwd": ..., "env": {...}} or {"url": ...}."""
+    out = {}
+    for alias, s in servers.items():
+        if "url" in s:
+            out[alias] = {"type": "http", "url": s["url"]}
+        else:
+            cmd = s["command"]
+            out[alias] = {"command": cmd[0], "args": cmd[1:], "env": s.get("env", {})}
+            if s.get("cwd"):
+                out[alias]["cwd"] = s["cwd"]
+    path.write_text(json.dumps({"mcpServers": out}, ensure_ascii=False, indent=1), encoding="utf-8")
+    return path
+
+
+def claude_command(model: str, mcp_path: Path, builtins: list[str], server_aliases: list[str]) -> list[str]:
+    exe = shutil.which("claude")
+    if not exe:
+        raise SystemExit("claude not found in PATH: install Claude Code CLI")
+    # ToolSearch is on by default for users: Claude Code defers MCP tools behind it, so it stays in every toolset
+    builtins = list(dict.fromkeys([*builtins, "ToolSearch"]))
+    allowed = builtins + [f"mcp__{a}" for a in server_aliases]
+    disallowed = [t for t in BUILTIN_ALL if t not in builtins]
+    cmd = [exe, "-p", "--setting-sources", "project", "--disable-slash-commands", "--model", model,
+           "--mcp-config", str(mcp_path), "--strict-mcp-config",
+           "--allowedTools", ",".join(allowed), "--disallowedTools", ",".join(disallowed),
+           "--permission-mode", "acceptEdits",
+           "--no-session-persistence", "--output-format", "stream-json", "--verbose"]
+    return ["cmd", "/c", *cmd] if exe.lower().endswith((".cmd", ".bat")) else cmd
+
+
+def subscription_env() -> dict:
+    """Subscription login: an ANTHROPIC_* key in the environment would silently take precedence."""
+    return {k: v for k, v in os.environ.items() if not k.startswith("ANTHROPIC_")}
+
+
+def parse_transcript(lines: list[str]) -> dict:
+    calls: list[tuple[str, str]] = []
+    errors = 0
+    result: dict = {}
+    models: Counter = Counter()
+    for line in lines:
+        try:
+            ev = json.loads(line)
+        except ValueError:
+            continue
+        msg = ev.get("message") or {}
+        if ev.get("type") == "assistant":
+            models[msg.get("model") or "?"] += 1
+            for block in msg.get("content") or []:
+                if isinstance(block, dict) and block.get("type") == "tool_use":
+                    calls.append((block.get("name", ""), json.dumps(block.get("input"), ensure_ascii=False, sort_keys=True)))
+        elif ev.get("type") == "user":
+            for block in msg.get("content") or []:
+                if isinstance(block, dict) and block.get("type") == "tool_result" and block.get("is_error"):
+                    errors += 1
+        elif ev.get("type") == "result":
+            result = ev
+    usage = result.get("usage") or {}
+    repeats = Counter(calls)
+    return {
+        "finished": bool(result),
+        "is_error": result.get("is_error"),
+        "answer": result.get("result") or "",
+        "num_turns": result.get("num_turns"),
+        "duration_ms": result.get("duration_ms"),
+        "cost_usd_reported": result.get("total_cost_usd"),
+        "input_tokens": usage.get("input_tokens"),
+        "cache_read_tokens": usage.get("cache_read_input_tokens"),
+        "cache_write_tokens": usage.get("cache_creation_input_tokens"),
+        "output_tokens": usage.get("output_tokens"),
+        "tool_calls": len(calls),
+        "tool_errors": errors,
+        "tool_calls_by_name": dict(Counter(n for n, _ in calls).most_common()),
+        "max_identical_calls": max(repeats.values()) if repeats else 0,
+        "answered_by": dict(models),
+    }
+
+
+def run_session(prompt: str, model: str, servers: dict[str, dict], builtins: list[str], workdir: Path, out: Path,
+                timeout_s: int) -> dict:
+    """Run one session in `workdir` (the agent's cwd, e.g. a fresh copy of the dump); save artefacts to `out`."""
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "prompt.txt").write_text(prompt, encoding="utf-8")
+    cmd = claude_command(model, mcp_config(servers, out / "mcp.json"), builtins, list(servers))
+    started, timed_out = time.time(), False
+    try:
+        proc = subprocess.run(cmd, input=prompt.encode("utf-8"), capture_output=True, env=subscription_env(),
+                              cwd=workdir, timeout=timeout_s)
+        stdout, stderr, rc = proc.stdout, proc.stderr, proc.returncode
+    except subprocess.TimeoutExpired as exc:
+        timed_out, stdout, stderr, rc = True, exc.stdout or b"", exc.stderr or b"", None
+    text = stdout.decode("utf-8", "replace")
+    (out / "transcript.jsonl").write_text(text, encoding="utf-8")
+    if stderr:
+        (out / "stderr.txt").write_text(stderr.decode("utf-8", "replace"), encoding="utf-8")
+    meta = {"model": model, "exit_code": rc, "timed_out": timed_out, "wall_s": round(time.time() - started, 1),
+            **parse_transcript(text.splitlines())}
+    (out / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
+    return meta

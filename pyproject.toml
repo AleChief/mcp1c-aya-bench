@@ -1,0 +1,9 @@
+[project]
+name = "mcp-bench-1c"
+version = "0.1.0"
+description = "Reproducible benchmark of MCP servers for 1C:Enterprise development"
+requires-python = ">=3.11"
+dependencies = ["pyyaml>=6"]
+
+[project.scripts]
+bench = "bench.cli:main"
