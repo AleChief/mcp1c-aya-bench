@@ -23,6 +23,14 @@ FOLDERS = {
     "Report": "Reports",
     "Enum": "Enums",
     "CommonModule": "CommonModules",
+    "ChartOfAccounts": "ChartsOfAccounts",
+    "ChartOfCalculationTypes": "ChartsOfCalculationTypes",
+    "CalculationRegister": "CalculationRegisters",
+    "ExchangePlan": "ExchangePlans",
+    "BusinessProcess": "BusinessProcesses",
+    "Task": "Tasks",
+    "DocumentJournal": "DocumentJournals",
+    "Constant": "Constants",
 }
 
 # Russian singular / plural names of kinds, used by spelling tasks and answer normalisation
@@ -251,7 +259,7 @@ def attributes(root: Path, full_name: str, lang: str = "ru") -> list[dict]:
     """Header attributes of 'Справочник.X' / 'Catalog.X': [{name, synonym, types}]."""
     kind_word, name = full_name.split(".", 1)
     kind = KIND_BY_RU.get(kind_word) or KIND_BY_EN.get(kind_word)
-    if kind is None or detect_format(Path(root)) != "xml":
+    if kind is None or kind not in FOLDERS or detect_format(Path(root)) != "xml":
         return []
     path = Path(root) / FOLDERS[kind] / f"{name}.xml"
     if not path.exists():
@@ -267,6 +275,11 @@ def attributes(root: Path, full_name: str, lang: str = "ru") -> list[dict]:
         types = [(x.text or "").strip() for x in (t if t is not None else []) if _local(x.tag) == "Type"]
         out.append({"name": (_child(props, "Name").text or "").strip(), "synonym": _synonym(props, lang), "types": types})
     return out
+
+
+def deprecated(attr: dict) -> bool:
+    """Attributes kept only for old data: 'Удалить…' by the vendor rule, or '(не используется)' in the synonym."""
+    return attr["name"].lower().startswith(("удалить", "delete")) or attr["synonym"].lower().startswith(("(не используется)", "(не исп"))
 
 
 FOLDER_BY_RU = {"Справочник": "Catalogs", "Документ": "Documents", "РегистрСведений": "InformationRegisters",

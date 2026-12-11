@@ -3,7 +3,7 @@ block: query
 hard_class: wrong-place       # the procedure is not named: find the query by the table it reads
 access: write
 configs: [bp-3.0.210.11]
-instances: {generator: queries.pick_add_field, args: {locate: by_source}, count: 3, seed: 43}
+instances: {generator: queries.pick_add_field, args: {locate: by_source, scan: 2000}, count: 3, seed: 43}
 vars: {module: "{item.module_title}", source: "{item.source_synonym}", column: "{item.column}",
        synonym: "{item.synonym}", alias: "{item.alias}"}
 prompt: |

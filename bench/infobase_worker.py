@@ -86,10 +86,8 @@ class Session:
     def prepare(self, text: str):
         q = self.ib.NewObject("Query")
         q.Text = text
-        params = q.FindParameters()
         filled = {}
-        for i in range(params.Count()):
-            p = params.Get(i)
+        for p in q.FindParameters():  # the collection has no Get(i) over COM, iteration works
             v = self._value_for(p.ValueType)
             q.SetParameter(p.Name, v)
             filled[p.Name] = self._cell(v)
@@ -124,7 +122,9 @@ class Session:
         for i in range(types.Count()):
             t = types.Get(i)
             md = self.ib.Metadata.FindByType(t)
-            out.append(md.FullName() if md is not None else self.ib.String(t))
+            name = md.FullName() if md is not None else self.ib.String(t)
+            if name != "Null":  # query result columns add Null to every type of a nullable field
+                out.append(name)
         return out
 
     def describe(self, text: str) -> dict:

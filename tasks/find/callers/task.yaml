@@ -3,7 +3,7 @@ block: find
 hard_class: callers-false-zero   # calls via ОбщийМодуль("…") and via a variable bound to it
 access: read
 instances:
-  - {generator: bsl.pick_methods, args: {need_form: variable, min_callers: 3, max_callers: 12}, count: 2, seed: 31}
+  - {generator: bsl.pick_methods, args: {need_form: variable, min_callers: 3, max_callers: 12, sample: 4000}, count: 2, seed: 31}
   - {generator: bsl.pick_methods, args: {min_callers: 3, max_callers: 12}, count: 1, seed: 32}
 vars: {module: "{item.module}", method: "{item.method}"}
 prompt: |

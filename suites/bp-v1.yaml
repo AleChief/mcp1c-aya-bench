@@ -1,0 +1,17 @@
+id: bp-v1
+config: bp-3.0.210.11
+frozen: bp-v1
+blocks: [find, query]
+models: [sonnet]
+repeats: 3
+seed: 1
+# "29.11" = last release on or before 2026-11-29; "12.12" = release (or main/master build) on 2026-12-12.
+# rlm-tools-bsl has one release in the window (1.53.0, 2026-11-26), so it runs once.
+toolsets:
+  - baseline
+  - {toolset: regsorm, version: "1.18.0"}
+  - {toolset: regsorm, version: "1.19.15"}
+  - {toolset: unica, version: "0.17.0"}
+  - {toolset: unica, version: "0.18.0-alpha.20"}
+  - {toolset: rlm, version: "1.53.0"}
+  - {toolset: feenlace, version: "1.24.7"}

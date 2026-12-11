@@ -132,9 +132,12 @@ def _norm(s: str) -> str:
     return re.sub(r"[\s_]", "", s).lower()
 
 
-def _base_ok(ib, text: str, max_rows: int) -> dict | None:
+MIN_ROWS = 3  # fewer rows make a wrong query pass by chance too easily
+
+
+def _base_ok(ib, text: str, max_rows: int, min_rows: int = MIN_ROWS) -> dict | None:
     r = ib.query(text, max_rows)
-    if not r.get("ok") or not (1 <= r["count"] <= max_rows):
+    if not r.get("ok") or not (min_rows <= r["count"] <= max_rows):
         return None
     return r
 
@@ -153,8 +156,16 @@ def _unique_source(c: dict, cands: list[dict], sources: list[str], root: Path) -
     return (table, syn) if syn else None
 
 
+def _unique_synonyms(attrs: list[dict]) -> list[dict]:
+    """Attributes whose synonym names exactly one attribute of the object: otherwise the task is ambiguous."""
+    seen = {}
+    for a in attrs:
+        seen[_norm(a["synonym"])] = seen.get(_norm(a["synonym"]), 0) + 1
+    return [a for a in attrs if seen[_norm(a["synonym"])] == 1]
+
+
 def pick_add_field(root: Path, count: int, seed: int, config_id: str, max_rows: int = 2000, scan: int = 400,
-                   locate: str = "by_name") -> list[dict]:
+                   locate: str = "by_name", exclude: set | None = None) -> list[dict]:
     """A ref column of a working query + a primitive header attribute of the referenced object, named in the task by
     its synonym. Reference = the original query plus that field, built by QuerySchema in the infobase.
     locate='by_source': the task names the module and the table the query reads (by synonym), not the procedure."""
@@ -165,8 +176,11 @@ def pick_add_field(root: Path, count: int, seed: int, config_id: str, max_rows: 
     cands = candidates(root)
     rnd.shuffle(cands)
     out = []
+    exclude = exclude or set()
     with Infobase(config_id) as ib:
         for c in cands[:scan]:
+            if (c["file"], c["procedure"]) in exclude:
+                continue
             base = _base_ok(ib, c["text"], max_rows)
             if base is None:
                 continue
@@ -183,8 +197,8 @@ def pick_add_field(root: Path, count: int, seed: int, config_id: str, max_rows: 
                 types = d["types"].get(alias, [])
                 if len(types) != 1 or not types[0].startswith(REF_KINDS):
                     continue
-                for a in metadata.attributes(root, types[0]):
-                    if len(a["types"]) == 1 and a["types"][0] in PRIMITIVE and a["synonym"] \
+                for a in _unique_synonyms(metadata.attributes(root, types[0])):
+                    if len(a["types"]) == 1 and a["types"][0] in PRIMITIVE and a["synonym"] and not metadata.deprecated(a) \
                             and _norm(a["synonym"]) != _norm(a["name"]) and a["name"].lower() not in c["text"].lower():
                         options.append((expr, alias, types[0], a))
             rnd.shuffle(options)
@@ -209,7 +223,8 @@ def pick_add_field(root: Path, count: int, seed: int, config_id: str, max_rows: 
     return out
 
 
-def pick_add_filter(root: Path, count: int, seed: int, config_id: str, max_rows: int = 2000, scan: int = 400) -> list[dict]:
+def pick_add_filter(root: Path, count: int, seed: int, config_id: str, max_rows: int = 2000, scan: int = 400,
+                    exclude: set | None = None) -> list[dict]:
     """Keep only rows whose ref column has a boolean attribute set; the filter must remove some rows but not all."""
     from bench.infobase import Infobase
     from . import metadata
@@ -218,10 +233,13 @@ def pick_add_filter(root: Path, count: int, seed: int, config_id: str, max_rows:
     cands = candidates(root)
     rnd.shuffle(cands)
     out = []
+    exclude = exclude or set()
     with Infobase(config_id) as ib:
         for c in cands[:scan]:
+            if (c["file"], c["procedure"]) in exclude:
+                continue
             base = _base_ok(ib, c["text"], max_rows)
-            if base is None or base["count"] < 2:
+            if base is None:
                 continue
             d = ib.call("describe", text=c["text"])
             if not d.get("ok") or len(d["fields"]) != len(d["aliases"]):
@@ -230,8 +248,8 @@ def pick_add_filter(root: Path, count: int, seed: int, config_id: str, max_rows:
             for expr, alias in zip(d["fields"], d["aliases"]):
                 types = d["types"].get(alias, [])
                 if len(types) == 1 and types[0].startswith(REF_KINDS):
-                    options += [(expr, alias, types[0], a) for a in metadata.attributes(root, types[0])
-                                if a["types"] == ["xs:boolean"] and a["synonym"]]
+                    options += [(expr, alias, types[0], a) for a in _unique_synonyms(metadata.attributes(root, types[0]))
+                                if a["types"] == ["xs:boolean"] and a["synonym"] and not metadata.deprecated(a)]
             rnd.shuffle(options)
             for expr, alias, obj, a in options[:4]:
                 for value, word in ((True, "установлен"), (False, "не установлен")):
@@ -239,7 +257,7 @@ def pick_add_filter(root: Path, count: int, seed: int, config_id: str, max_rows:
                     ref = ib.call("schema_add_condition", text=c["text"], cond=cond)
                     if not ref.get("ok"):
                         continue
-                    res = _base_ok(ib, ref["text"], max_rows)
+                    res = _base_ok(ib, ref["text"], max_rows, min_rows=1)
                     if res is None or res["count"] >= base["count"]:
                         continue
                     out.append({**c, "module_title": _module_title(c["file"]), "column": alias, "object": obj,
