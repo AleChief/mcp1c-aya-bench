@@ -9,3 +9,8 @@ configs:
     edt: C:/dumps/bp30-edt          # EDT project (folder with src/Configuration/Configuration.mdo)
   crm-3.1.38.5:
     xml: C:/dumps/crm_full
+# Python with pywin32 for the COM worker (blocks 2, 3, 5)
+python_com: C:/path/to/python.exe
+# 1C platform bin directories by version (comcntr.dll for the COM worker, 1cv8.exe for loading)
+platforms:
+  "8.3.27.2214": "C:/Program Files/1cv8/8.3.27.2214/bin"

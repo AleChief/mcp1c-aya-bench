@@ -1,0 +1,16 @@
+id: query.add-field
+block: query
+hard_class: name-spelling     # the field is named the way a user calls it (synonym), the code needs the metadata name
+access: write
+configs: [bp-3.0.210.11]      # needs an infobase with data
+instances: {generator: queries.pick_add_field, count: 3, seed: 41}
+vars: {module: "{item.module_title}", procedure: "{item.procedure}", column: "{item.column}", synonym: "{item.synonym}",
+       alias: "{item.alias}"}
+prompt: |
+  В текущем каталоге — выгрузка конфигурации 1С:Предприятие в файлы.
+  В процедуре (функции) «{procedure}», {module}, есть запрос. Доработай его: добавь в результат поле
+  «{synonym}» объекта из колонки «{column}», с псевдонимом «{alias}». Остальное в запросе не меняй, текст запроса
+  оставь одной строковой константой. Правку внеси в файл модуля.
+truth: {from_item: reference}
+check: {type: query-result}
+budget: {minutes: 20}

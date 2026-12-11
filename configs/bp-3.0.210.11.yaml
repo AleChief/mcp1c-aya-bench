@@ -3,4 +3,6 @@ name: "1С:Бухгалтерия предприятия, ред. 3.0"
 version: 3.0.210.11
 language: ru
 sources: {xml: "{machine.configs.bp-3.0.210.11.xml}", edt: "{machine.configs.bp-3.0.210.11.edt}"}
-infobase: "{machine.configs.bp-3.0.210.11.infobase}"   # for scoring blocks 2, 3, 5
+infobase:                       # for scoring blocks 2, 3, 5: a file infobase with the demo data of this release
+  user: "АбрамовГС (директор)"  # demo user without a password
+  platform: "8.3.27.2214"      # bin directory comes from machine.yaml platforms
