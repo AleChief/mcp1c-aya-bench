@@ -1,0 +1,11 @@
+mcp1c-aya-bench
+Copyright (c) 2026 AleChief. Licensed under the MIT License (see LICENSE).
+
+Parts of the agent runner (bench/agent.py) are adapted from prism-edt-agent
+(https://github.com/AleChief/prism-edt-agent), MIT License, Copyright (c) 2026 AleChief.
+The statistics helpers follow the approach of PRISM (https://github.com/genlab-1c/prism),
+MIT License, Copyright (c) 2026 Danila Andreev.
+
+Model outputs stored under results/ are produced by third-party models and are not covered by the MIT License.
+1C:Enterprise configurations used for runs are not distributed with this repository; the ground truth is computed
+from the user's own configuration sources.

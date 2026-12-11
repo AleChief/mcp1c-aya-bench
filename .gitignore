@@ -1,0 +1,7 @@
+machine.yaml
+results/**/raw/
+results/**/transcripts/
+frozen/**/truth/
+__pycache__/
+*.pyc
+.venv/
