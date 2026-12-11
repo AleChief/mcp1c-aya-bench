@@ -229,3 +229,60 @@ def subscriptions_for(root: Path, kind: str, name: str, events: tuple[str, ...] 
         if how:
             res.append({"subscription": s["name"], "event": s["event"], "handler": s["handler"], "how": how})
     return sorted(res, key=lambda r: r["subscription"])
+
+
+# --- attribute synonyms (Configurator XML): what a user calls a field ---------------------------
+
+KIND_BY_RU = {"Справочник": "Catalog", "Документ": "Document", "ПланВидовХарактеристик": "ChartOfCharacteristicTypes",
+              "ПланСчетов": "ChartOfAccounts", "ПланОбмена": "ExchangePlan", "БизнесПроцесс": "BusinessProcess",
+              "Задача": "Task"}
+KIND_BY_EN = {v: v for v in KIND_BY_RU.values()}
+
+
+def _synonym(props: ET.Element, lang: str) -> str:
+    syn = _child(props, "Synonym")
+    for item in (syn if syn is not None else []):
+        if (_child(item, "lang").text or "") == lang:
+            return (_child(item, "content").text or "").strip()
+    return ""
+
+
+def attributes(root: Path, full_name: str, lang: str = "ru") -> list[dict]:
+    """Header attributes of 'Справочник.X' / 'Catalog.X': [{name, synonym, types}]."""
+    kind_word, name = full_name.split(".", 1)
+    kind = KIND_BY_RU.get(kind_word) or KIND_BY_EN.get(kind_word)
+    if kind is None or detect_format(Path(root)) != "xml":
+        return []
+    path = Path(root) / FOLDERS[kind] / f"{name}.xml"
+    if not path.exists():
+        return []
+    obj = next(iter(ET.parse(path).getroot()))
+    co = _child(obj, "ChildObjects")
+    out = []
+    for el in (co if co is not None else []):
+        if _local(el.tag) != "Attribute":
+            continue
+        props = _child(el, "Properties")
+        t = _child(props, "Type")
+        types = [(x.text or "").strip() for x in (t if t is not None else []) if _local(x.tag) == "Type"]
+        out.append({"name": (_child(props, "Name").text or "").strip(), "synonym": _synonym(props, lang), "types": types})
+    return out
+
+
+FOLDER_BY_RU = {"Справочник": "Catalogs", "Документ": "Documents", "РегистрСведений": "InformationRegisters",
+                "РегистрНакопления": "AccumulationRegisters", "РегистрБухгалтерии": "AccountingRegisters",
+                "ПланВидовХарактеристик": "ChartsOfCharacteristicTypes", "ПланСчетов": "ChartsOfAccounts",
+                "Перечисление": "Enums", "ЖурналДокументов": "DocumentJournals", "Константа": "Constants"}
+
+
+def object_synonym(root: Path, full_name: str, lang: str = "ru") -> str:
+    """'РегистрСведений.X' or 'РегистрСведений.X.СрезПоследних' -> synonym of X ('' if unknown)."""
+    parts = full_name.split(".")
+    folder = FOLDER_BY_RU.get(parts[0])
+    if folder is None or len(parts) < 2:
+        return ""
+    path = Path(root) / folder / f"{parts[1]}.xml"
+    if not path.exists():
+        return ""
+    obj = next(iter(ET.parse(path).getroot()))
+    return _synonym(_child(obj, "Properties"), lang)

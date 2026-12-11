@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import importlib
+import inspect
 import json
 import re
 from pathlib import Path
@@ -51,13 +52,14 @@ def _subst(value, ctx: dict):
     return value
 
 
-def _items(spec: dict, root: Path) -> list:
+def _items(spec: dict, root: Path, config_id: str) -> list:
     args = dict(spec.get("args") or {})
     fn = _gen(spec["generator"])
-    if spec["generator"].endswith("pick_objects"):
-        return fn(root, args["kind"], spec["count"], spec["seed"])
-    if spec["generator"].endswith("pick_methods"):
-        return fn(root, spec["count"], spec["seed"], **args)
+    params = inspect.signature(fn).parameters
+    if "config_id" in params:
+        args["config_id"] = config_id
+    if "count" in params and "seed" in params:
+        return fn(root, count=spec["count"], seed=spec["seed"], **args)
     items = fn(root, **args)
     import random
     rnd = random.Random(spec.get("seed", 0))
@@ -70,21 +72,25 @@ def _jsonable(x):
     raise TypeError(type(x))
 
 
-def expand(task: dict, root: Path) -> list[dict]:
+def expand(task: dict, root: Path, config_id: str) -> list[dict]:
     specs = task["instances"] if isinstance(task["instances"], list) else [task["instances"]]
     out = []
     for spec in specs:
-        for item in _items(spec, root):
+        for item in _items(spec, root, config_id):
             ctx = {"item": item}
             ctx.update({k: _subst(v, ctx) for k, v in (task.get("vars") or {}).items()})
-            truth_args = _subst(task["truth"].get("args") or {}, ctx)
-            truth = _gen(task["truth"]["generator"])(root, **truth_args)
+            if "from_item" in task["truth"]:
+                truth = item[task["truth"]["from_item"]]
+            else:
+                truth_args = _subst(task["truth"].get("args") or {}, ctx)
+                truth = _gen(task["truth"]["generator"])(root, **truth_args)
             key = json.dumps({k: v for k, v in ctx.items() if k != "item"}, ensure_ascii=False, sort_keys=True)
             iid = f'{task["id"]}#{hashlib.sha1(key.encode()).hexdigest()[:8]}'
             out.append({"instance": iid, "task": task["id"], "block": task["block"], "hard_class": task.get("hard_class", ""),
                         "access": task.get("access", "read"), "vars": json.loads(key), "prompt": _subst(task["prompt"], ctx),
                         "truth": json.loads(json.dumps(truth, default=_jsonable, ensure_ascii=False)),
-                        "check": task["check"], "budget": task.get("budget", {"minutes": 10})})
+                        "check": task["check"], "budget": task.get("budget", {"minutes": 10}),
+                        "item": json.loads(json.dumps(item, default=_jsonable, ensure_ascii=False))})
     return out
 
 
@@ -93,7 +99,9 @@ def freeze(config_id: str, out_dir: Path, block: str | None = None) -> list[dict
     out_dir.mkdir(parents=True, exist_ok=True)
     all_inst = []
     for t in all_tasks(block):
-        for inst in expand(t, root):
+        if t.get("configs") and config_id not in t["configs"]:
+            continue
+        for inst in expand(t, root, config_id):
             (out_dir / f'{inst["instance"].replace("#", "__")}.json').write_text(
                 json.dumps(inst, ensure_ascii=False, indent=1), encoding="utf-8")
             all_inst.append(inst)

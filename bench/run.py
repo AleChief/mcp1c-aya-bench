@@ -42,7 +42,8 @@ def prepare(ts: dict, config_id: str, mask: str, log) -> tuple[dict, list, Path]
     return servers, live, live[0].ws
 
 
-def run_suite(suite_path: Path, only_toolset: str | None = None, dry_run: bool = False) -> None:
+def run_suite(suite_path: Path, only_toolset: str | None = None, dry_run: bool = False, limit: int | None = None,
+              only_task: str | None = None) -> None:
     suite = env.load_yaml(suite_path)
     mach = env.machine()
     config_id = suite["config"]
@@ -76,18 +77,26 @@ def run_suite(suite_path: Path, only_toolset: str | None = None, dry_run: bool =
             if not todo:
                 continue
             random.Random(suite.get("seed", 0)).shuffle(todo)
+            if only_task:
+                todo = [x for x in todo if x[0]["task"] == only_task]
+            if limit:
+                todo = todo[:limit]
             log(f"{model_id} / {slot_name(ts)}: {len(todo)} sessions")
             if dry_run:
                 continue
             servers, live, ws = prepare(ts, config_id, mask, log)
             keep = [x for s in live for x in s.m.get("ignore_in_ws", [])]
+            ib = None
+            if any(x[0]["check"]["type"] == "query-result" for x in todo):
+                from .infobase import Infobase
+                ib = Infobase(config_id).__enter__()
             try:
                 for inst, rep, out in todo:
                     access = inst.get("access", "read")
                     builtins = tset["builtins"]["write" if access == "write" else "read"]
                     meta = agent.run_session(inst["prompt"], model["model"], servers, builtins, ws, out,
                                              int(inst["budget"]["minutes"] * 60))
-                    sc = check.score(inst, meta.get("answer", ""))
+                    sc = check.score(inst, meta.get("answer", ""), ws, ib)
                     sc.update({"instance": inst["instance"], "task": inst["task"], "block": inst["block"],
                                "hard_class": inst["hard_class"], "toolset": ts["toolset"], "version": ts["version"],
                                "model": model_id, "run": rep})
@@ -95,8 +104,10 @@ def run_suite(suite_path: Path, only_toolset: str | None = None, dry_run: bool =
                         (out / "diff.patch").write_text(env.diff(ws), encoding="utf-8")
                         env.reset(ws, keep)
                     (out / "score.json").write_text(json.dumps(sc, ensure_ascii=False, indent=1), encoding="utf-8")
-                    log(f"  {inst['instance']} run{rep}: passed={sc['passed']} r={sc.get('recall')} p={sc.get('precision')} "
+                    log(f"  {inst['instance']} run{rep}: passed={sc['passed']} r={sc.get('recall')} p={sc.get('precision')} {sc.get('reason', '')} "
                         f"{meta['wall_s']} s, calls={meta['tool_calls']}, out_tok={meta['output_tokens']}")
             finally:
+                if ib is not None:
+                    ib.__exit__(None, None, None)
                 for s in live:
                     s.stop_daemon()

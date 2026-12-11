@@ -73,8 +73,32 @@ def check_set(answer_obj: dict | None, truth: list, spec: dict) -> dict:
             "missing": sorted(exp - got)[:50], "extra": sorted(got - exp)[:50], "n_truth": len(exp), "n_got": len(got)}
 
 
-def score(instance: dict, answer: str) -> dict:
+def check_query_result(instance: dict, ws, ib) -> dict:
+    """Block 3: read the query back from the edited module, run it, compare with the reference result."""
+    from pathlib import Path
+
+    from generators import queries
+
+    from .infobase import compare
+
+    item = instance["item"]
+    path = Path(ws) / item["file"]
+    if not path.exists():
+        return {"passed": False, "reason": "module missing"}
+    queries.bsl.read_module.cache_clear()
+    text = queries.extract(str(path), item["procedure"])
+    if text is None:
+        return {"passed": False, "reason": "no single query literal in the procedure"}
+    got = ib.query(text, instance["check"].get("max_rows", 2000))
+    res = compare(instance["truth"], got)
+    res["query_changed"] = text.strip() != item["text"].strip()
+    return res
+
+
+def score(instance: dict, answer: str, ws=None, ib=None) -> dict:
     spec = instance["check"]
+    if spec["type"] == "query-result":
+        return check_query_result(instance, ws, ib)
     obj = last_json(answer)
     if spec["type"] == "set":
         return check_set(obj, instance["truth"], spec)

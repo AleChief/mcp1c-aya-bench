@@ -89,7 +89,7 @@ def workspace(config_id: str, slot: str, source: str = "xml", ignore: list[str] 
 
 
 def reset(ws: Path, keep: list[str] = ()) -> None:
-    _git(ws, "checkout", "-q", "--", ".")
+    _git(ws, "reset", "-q", "--hard")  # also drops intent-to-add entries left by diff()
     _git(ws, "clean", "-q", "-fd", *[x for k in keep for x in ("-e", k)])
 
 

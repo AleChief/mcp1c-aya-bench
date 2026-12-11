@@ -22,7 +22,8 @@ ROOT = Path(__file__).resolve().parent.parent
 RULES = [
     # any absolute path except the documented placeholders C:/bench/... and C:/dumps/...
     ("local-path", re.compile(r"(?i)(?<![\w])(?:[a-z]:[\\/]|/[a-z]/)(?!(?:bench|dumps|path)\b)[\w.$-]+[\\/]")),
-    ("e-mail", re.compile(r"(?i)\b[\w.+-]+@(?!users\.noreply\.github\.com\b|localhost\b|example\.(?:com|org)\b)[\w-]+\.[\w.-]+")),
+    # GitHub no-reply addresses (author stubs, the committer of web merges) are public by design
+    ("e-mail", re.compile(r"(?i)\b(?!noreply@github\.com\b)[\w.+-]+@(?!users\.noreply\.github\.com\b|localhost\b|example\.(?:com|org)\b)[\w-]+\.[\w.-]+")),
     ("token", re.compile(r"\b(?:ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9_-]{20,}|KGAT_[A-Za-z0-9]{10,}|AKIA[0-9A-Z]{16})")),
 ]
 SKIP_SUFFIXES = {".png", ".jpg", ".gif", ".zip", ".gz", ".exe", ".dll"}

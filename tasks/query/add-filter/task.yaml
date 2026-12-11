@@ -1,0 +1,16 @@
+id: query.add-filter
+block: query
+hard_class: ""                # neutral control: a boolean attribute named by its synonym, one condition
+access: write
+configs: [bp-3.0.210.11]
+instances: {generator: queries.pick_add_filter, count: 3, seed: 42}
+vars: {module: "{item.module_title}", procedure: "{item.procedure}", column: "{item.column}", synonym: "{item.synonym}",
+       flag: "{item.flag}"}
+prompt: |
+  В текущем каталоге — выгрузка конфигурации 1С:Предприятие в файлы.
+  В процедуре (функции) «{procedure}», {module}, есть запрос. Доработай его: оставь в результате только строки,
+  у которых в объекте из колонки «{column}» признак «{synonym}» {flag}. Остальное в запросе не меняй, текст запроса
+  оставь одной строковой константой. Правку внеси в файл модуля.
+truth: {from_item: reference}
+check: {type: query-result}
+budget: {minutes: 20}

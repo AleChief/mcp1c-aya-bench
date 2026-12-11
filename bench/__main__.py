@@ -9,14 +9,14 @@ def main() -> None:
     ap = argparse.ArgumentParser(prog="bench")
     sub = ap.add_subparsers(dest="cmd", required=True)
     f = sub.add_parser("freeze"); f.add_argument("config"); f.add_argument("name"); f.add_argument("--block")
-    r = sub.add_parser("run"); r.add_argument("suite"); r.add_argument("--toolset"); r.add_argument("--dry-run", action="store_true")
+    r = sub.add_parser("run"); r.add_argument("suite"); r.add_argument("--toolset"); r.add_argument("--dry-run", action="store_true"); r.add_argument("--limit", type=int); r.add_argument("--task")
     sub.add_parser("doctor")
     a = ap.parse_args()
     if a.cmd == "freeze":
         inst = tasks.freeze(a.config, Path(env.machine()["work"]) / "frozen" / a.name, a.block)
         print(f"{len(inst)} instances frozen")
     elif a.cmd == "run":
-        run.run_suite(Path(a.suite), a.toolset, a.dry_run)
+        run.run_suite(Path(a.suite), a.toolset, a.dry_run, a.limit, a.task)
     elif a.cmd == "doctor":
         m = env.machine()
         for k, v in m["configs"].items():
