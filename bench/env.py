@@ -122,20 +122,22 @@ class Server:
         mach = machine()
         self.bin = Path(mach["bin_cache"]) / f"{server_id}-v{version}"
         self.exe = str(self.bin / v["exe"]) if v.get("exe") else ""
+        self.index_exe = str(self.bin / v["index_exe"]) if v.get("index_exe") else self.exe
         self.ws = workspace(config_id, f"{server_id}-{version}", self.m.get("source", "xml"), self.m.get("ignore_in_ws", []))
         self.home = Path(mach["work"]) / "homes" / config_id / f"{server_id}-{version}"
         self.home.mkdir(parents=True, exist_ok=True)
         self.daemon: subprocess.Popen | None = None
 
     def fmt(self, s: str) -> str:
-        return (s.replace("{exe}", self.exe).replace("{ws_fwd}", self.ws.as_posix()).replace("{ws}", str(self.ws))
+        return (s.replace("{index_exe}", self.index_exe).replace("{exe}", self.exe).replace("{ws_fwd}", self.ws.as_posix()).replace("{ws}", str(self.ws))
                  .replace("{home}", str(self.home)))
 
     def index(self, mask: str) -> float | None:
         if not self.m.get("index"):
             return None
+        env = {**(self.m.get("env") or {}), **(self.m.get("daemon", {}).get("env") or {})}
         return run_placed([self.fmt(x) for x in self.m["index"]], mask, self.home / "index.log",
-                          env={k: self.fmt(v) for k, v in (self.m.get("daemon", {}).get("env") or {}).items()})
+                          env={k: self.fmt(v) for k, v in env.items()})
 
     def start_daemon(self, mask: str, timeout_s: int = 1800) -> None:
         d = self.m.get("daemon")
@@ -194,7 +196,7 @@ class Server:
         if "url" in m:
             return {"url": m["url"]}
         return {"command": [self.fmt(x) for x in m["command"]], "cwd": self.fmt(m.get("cwd", "")) or None,
-                "env": {k: self.fmt(v) for k, v in (m.get("env") or {}).items()}}
+                "env": {k: self.fmt(v) for k, v in {**(self.m.get("env") or {}), **(m.get("env") or {})}.items()}}
 
 
 def which_ok(name: str) -> bool:

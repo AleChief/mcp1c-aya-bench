@@ -103,13 +103,15 @@ def expand(task: dict, root: Path, config_id: str, used: set | None = None) -> l
     return out
 
 
-def freeze(config_id: str, out_dir: Path, block: str | None = None) -> list[dict]:
+def freeze(config_id: str, out_dir: Path, block: str | None = None, only_task: str | None = None) -> list[dict]:
     root = Path(env.config_paths(config_id)["xml"])
     out_dir.mkdir(parents=True, exist_ok=True)
     all_inst, used = [], set()
     for t in all_tasks(block):
         if t.get("configs") and config_id not in t["configs"]:
             continue
+        if only_task and t["id"] != only_task:
+            continue  # re-freeze one template; others keep their files (exclusions are not recomputed)
         for inst in expand(t, root, config_id, used):
             (out_dir / f'{inst["instance"].replace("#", "__")}.json').write_text(
                 json.dumps(inst, ensure_ascii=False, indent=1), encoding="utf-8")
