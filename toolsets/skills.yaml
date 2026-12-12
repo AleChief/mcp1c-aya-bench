@@ -1,0 +1,7 @@
+id: skills
+# No MCP server: the agent gets skills (skillsets/<version>.yaml) in .claude/skills of its workspace.
+# Skills call their scripts through a shell, so Bash is on; slash commands stay enabled, or Claude Code loads no skills.
+servers: []
+skillset: true
+slash_commands: true
+builtins: {read: [Read, Grep, Glob, Bash, Skill], write: [Read, Grep, Glob, Bash, Skill, Edit, Write]}

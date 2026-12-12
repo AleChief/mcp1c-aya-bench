@@ -5,6 +5,8 @@ Parts of the agent runner (bench/agent.py) are adapted from prism-edt-agent
 (https://github.com/AleChief/prism-edt-agent), MIT License, Copyright (c) 2026 AleChief.
 The statistics helpers follow the approach of PRISM (https://github.com/genlab-1c/prism),
 MIT License, Copyright (c) 2026 Danila Andreev.
+The "skills" toolset downloads part of cc-1c-skills (https://github.com/Nikolay-Shirokov/cc-1c-skills, pinned commit
+in skillsets/), MIT License, Copyright (c) 2025-2026 Nick Shirokov; these files are not distributed with this repository.
 
 Model outputs stored under results/ are produced by third-party models and are not covered by the MIT License.
 1C:Enterprise configurations used for runs are not distributed with this repository; the ground truth is computed

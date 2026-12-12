@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import shutil
 import subprocess
 import sys
 import tarfile
@@ -123,3 +124,47 @@ def fetch_all() -> None:
                 print(f"{sid} {version}: {fetch(sid, version)}")
             except Exception as e:  # noqa: BLE001 - report every server, then fail
                 print(f"{sid} {version}: FAILED {e}")
+
+
+# --- skill sets --------------------------------------------------------------------------------
+
+def skillset_dir(skillset_id: str) -> Path:
+    return Path(env.machine()["bin_cache"]) / f"skills-{skillset_id}"
+
+
+def fetch_skillset(skillset_id: str) -> Path:
+    """Download the upstream files of a skill set at their pinned commits; every file is checked by sha256."""
+    m = env.manifest("skillsets", skillset_id)
+    d = skillset_dir(skillset_id)
+    for up in m.get("upstream", []):
+        for rel, digest in up["files"].items():
+            f = d / rel
+            if f.exists() and sha256(f) == digest:
+                continue
+            f.parent.mkdir(parents=True, exist_ok=True)
+            url = f"https://raw.githubusercontent.com/{up['repo']}/{up['commit']}/{up['root']}/{rel}"
+            tmp = f.with_suffix(f.suffix + ".part")
+            urllib.request.urlretrieve(url, tmp)
+            if sha256(tmp) != digest:
+                tmp.unlink()
+                raise IntegrityError(f"skillset {skillset_id}: {rel} does not match sha256")
+            tmp.replace(f)
+    return d
+
+
+def install_skillset(skillset_id: str, ws: Path) -> list[str]:
+    """Put the skill set into <ws>/.claude/skills (replacing what was there); return the skill names."""
+    m = env.manifest("skillsets", skillset_id)
+    src = fetch_skillset(skillset_id)
+    dest = ws / ".claude" / "skills"
+    if dest.exists():
+        shutil.rmtree(dest)
+    dest.mkdir(parents=True)
+    for up in m.get("upstream", []):
+        for rel in up["files"]:
+            (dest / rel).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src / rel, dest / rel)
+    for name in m.get("local", []):
+        shutil.copytree(env.ROOT / "skills" / name, dest / name)
+    return sorted(p.name for p in dest.iterdir())
+

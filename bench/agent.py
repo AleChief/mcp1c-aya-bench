@@ -39,7 +39,8 @@ def mcp_config(servers: dict[str, dict], path: Path) -> Path:
     return path
 
 
-def claude_command(model: str, mcp_path: Path, builtins: list[str], server_aliases: list[str]) -> list[str]:
+def claude_command(model: str, mcp_path: Path, builtins: list[str], server_aliases: list[str],
+                   slash_commands: bool = False) -> list[str]:
     exe = shutil.which("claude")
     if not exe:
         raise SystemExit("claude not found in PATH: install Claude Code CLI")
@@ -47,7 +48,9 @@ def claude_command(model: str, mcp_path: Path, builtins: list[str], server_alias
     builtins = list(dict.fromkeys([*builtins, "ToolSearch"]))
     allowed = builtins + [f"mcp__{a}" for a in server_aliases]
     disallowed = [t for t in BUILTIN_ALL if t not in builtins]
-    cmd = [exe, "-p", "--setting-sources", "project", "--disable-slash-commands", "--model", model,
+    # --disable-slash-commands also switches off skills: only the skills toolset runs without it
+    cmd = [exe, "-p", "--setting-sources", "project", *([] if slash_commands else ["--disable-slash-commands"]),
+           "--model", model,
            "--mcp-config", str(mcp_path), "--strict-mcp-config",
            "--allowedTools", ",".join(allowed), "--disallowedTools", ",".join(disallowed),
            "--permission-mode", "acceptEdits",
@@ -104,11 +107,11 @@ def parse_transcript(lines: list[str]) -> dict:
 
 
 def run_session(prompt: str, model: str, servers: dict[str, dict], builtins: list[str], workdir: Path, out: Path,
-                timeout_s: int) -> dict:
+                timeout_s: int, slash_commands: bool = False) -> dict:
     """Run one session in `workdir` (the agent's cwd, e.g. a fresh copy of the dump); save artefacts to `out`."""
     out.mkdir(parents=True, exist_ok=True)
     (out / "prompt.txt").write_text(prompt, encoding="utf-8")
-    cmd = claude_command(model, mcp_config(servers, out / "mcp.json"), builtins, list(servers))
+    cmd = claude_command(model, mcp_config(servers, out / "mcp.json"), builtins, list(servers), slash_commands)
     started, timed_out = time.time(), False
     try:
         proc = subprocess.run(cmd, input=prompt.encode("utf-8"), capture_output=True, env=subscription_env(),
