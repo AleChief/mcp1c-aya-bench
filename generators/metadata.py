@@ -265,15 +265,44 @@ def attributes(root: Path, full_name: str, lang: str = "ru") -> list[dict]:
     if not path.exists():
         return []
     obj = next(iter(ET.parse(path).getroot()))
+    return _fields(obj, "Attribute", lang)
+
+
+def _fields(obj: ET.Element, tag: str, lang: str) -> list[dict]:
+    """[{name, synonym, types}] of the object's children with this tag (Attribute, Dimension, Resource)."""
     co = _child(obj, "ChildObjects")
     out = []
     for el in (co if co is not None else []):
-        if _local(el.tag) != "Attribute":
+        if _local(el.tag) != tag:
             continue
         props = _child(el, "Properties")
         t = _child(props, "Type")
         types = [(x.text or "").strip() for x in (t if t is not None else []) if _local(x.tag) == "Type"]
         out.append({"name": (_child(props, "Name").text or "").strip(), "synonym": _synonym(props, lang), "types": types})
+    return out
+
+
+REF_TYPE_RU = {"CatalogRef": "Справочник", "DocumentRef": "Документ", "ChartOfCharacteristicTypesRef": "ПланВидовХарактеристик",
+               "ChartOfAccountsRef": "ПланСчетов"}
+
+
+def ref_object(xml_type: str) -> str:
+    """'cfg:CatalogRef.Валюты' -> 'Справочник.Валюты'; '' for anything else."""
+    kind, _, name = xml_type.removeprefix("cfg:").partition(".")
+    return f"{REF_TYPE_RU[kind]}.{name}" if kind in REF_TYPE_RU and name else ""
+
+
+@lru_cache(maxsize=2)
+def info_registers(root: str, lang: str = "ru") -> list[dict]:
+    """[{name, synonym, periodic, dimensions, resources}] of information registers (XML dump only)."""
+    out = []
+    for p in sorted((Path(root) / "InformationRegisters").glob("*.xml")):
+        obj = next(iter(ET.parse(p).getroot()))
+        props = _child(obj, "Properties")
+        per = _child(props, "InformationRegisterPeriodicity")
+        out.append({"name": p.stem, "synonym": _synonym(props, lang),
+                    "periodic": per is not None and (per.text or "").strip() != "Nonperiodical",
+                    "dimensions": _fields(obj, "Dimension", lang), "resources": _fields(obj, "Resource", lang)})
     return out
 
 

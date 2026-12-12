@@ -1,0 +1,20 @@
+id: find-2.callers-namesakes
+block: find-2
+hard_class: callers-namesakes   # the method name is exported by several common modules; calls also via a variable
+access: read
+instances:
+  - {generator: bsl.pick_methods, args: {min_namesakes: 3, need_form: variable, min_callers: 3, max_callers: 15, sample: 6000}, count: 2, seed: 61}
+  - {generator: bsl.pick_methods, args: {min_namesakes: 3, min_callers: 3, max_callers: 15, sample: 6000}, count: 1, seed: 62}
+vars: {module: "{item.module}", method: "{item.method}"}
+prompt: |
+  В текущем каталоге — выгрузка конфигурации 1С:Предприятие в файлы.
+  Кто вызывает экспортный метод «{method}» общего модуля «{module}»? Нужны все процедуры и функции, из которых
+  вызывается именно этот метод этого модуля, в любой форме вызова. Коротко объясни, как искал.
+  В конце ответа приведи JSON-блок ровно такого вида (file — путь к файлу модуля .bsl относительно корня выгрузки,
+  procedure — имя вызывающей процедуры или функции):
+  ```json
+  {"callers": [{"file": "CommonModules/Имя/Ext/Module.bsl", "procedure": "ИмяПроцедуры"}]}
+  ```
+truth: {generator: bsl.callers, args: {module: "{module}", method: "{method}"}}
+check: {type: set, field: callers, key: [file, procedure], pass: {recall: 0.9, precision: 0.9}}
+budget: {minutes: 10}

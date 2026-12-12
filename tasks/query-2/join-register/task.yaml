@@ -1,0 +1,17 @@
+id: query-2.join-register
+block: query-2
+hard_class: join   # a second table: left join to an information register (slice of last values if periodic)
+access: write
+configs: [bp-3.0.210.11]
+instances: {generator: queries.pick_join_register, args: {scan: 900, allow_reuse: true}, count: 3, seed: 73}
+vars: {module: "{item.module_title}", procedure: "{item.procedure}", column: "{item.column}", synonym: "{item.synonym}",
+       register: "{item.register_synonym}", slice: "{item.slice}", alias: "{item.alias}"}
+prompt: |
+  В текущем каталоге — выгрузка конфигурации 1С:Предприятие в файлы.
+  В процедуре (функции) «{procedure}», {module}, есть запрос. Доработай его: добавь в результат {slice}«{synonym}»
+  из регистра сведений «{register}» для объекта из колонки «{column}», с псевдонимом «{alias}». Строки, для которых в
+  регистре нет записи, должны остаться в результате. Остальное в запросе не меняй, текст запроса оставь одной
+  строковой константой. Правку внеси в файл модуля.
+truth: {from_item: reference}
+check: {type: query-result}
+budget: {minutes: 20}

@@ -1,0 +1,15 @@
+id: bp-v1
+config: bp-3.0.210.11
+frozen: bp-v1
+# "server only" on find level 2
+blocks: [find-2]
+models: [sonnet]
+repeats: 3
+seed: 1
+toolsets:
+  - {toolset: regsorm-only, version: "1.19.15"}
+  - {toolset: unica-only, version: "0.18.0-alpha.20+full"}
+  - {toolset: rlm-only, version: "1.53.0"}
+  - {toolset: rlm-only, version: "1.53.0+llm"}
+  - {toolset: feenlace-only, version: "1.25.1+99e2266"}
+  - {toolset: feenlace-only, version: "1.25.1+99e2266+live"}

@@ -1,0 +1,17 @@
+id: find-2.document-subscriptions
+block: find-2
+hard_class: incomplete-answer   # documents: most subscriptions come via "all documents" and defined types
+access: read
+instances: {generator: metadata.pick_objects, args: {kind: Document}, count: 3, seed: 63}
+vars: {object: "{item}"}
+prompt: |
+  В текущем каталоге — выгрузка конфигурации 1С:Предприятие в файлы.
+  Какие подписки на события срабатывают при записи документа «{object}» (события «Перед записью» и «При записи»)?
+  Для каждой укажи процедуру-обработчик. Коротко объясни, как ты это установил.
+  В конце ответа приведи JSON-блок ровно такого вида:
+  ```json
+  {"subscriptions": [{"name": "ИмяПодписки", "handler": "ОбщийМодуль.Имя.Процедура"}]}
+  ```
+truth: {generator: metadata.subscriptions_for, args: {kind: Document, name: "{object}"}}
+check: {type: set, field: subscriptions, key: name, truth_key: subscription, pass: {recall: 0.9, precision: 0.9}}
+budget: {minutes: 10}

@@ -107,6 +107,10 @@ def freeze(config_id: str, out_dir: Path, block: str | None = None, only_task: s
     root = Path(env.config_paths(config_id)["xml"])
     out_dir.mkdir(parents=True, exist_ok=True)
     all_inst, used = [], set()
+    for prev in load_frozen(out_dir):  # places taken by templates frozen earlier (another level) stay taken
+        item = prev.get("item")
+        if isinstance(item, dict) and "file" in item and "procedure" in item:
+            used.add((item["file"], item["procedure"]))
     for t in all_tasks(block):
         if t.get("configs") and config_id not in t["configs"]:
             continue
