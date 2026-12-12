@@ -1,0 +1,4 @@
+id: feenlace-only
+# the server is the only way to search: no Grep/Glob, files can still be read by path
+servers: [feenlace]
+builtins: {read: [Read], write: [Read, Edit, Write]}

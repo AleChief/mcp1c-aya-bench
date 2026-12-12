@@ -1,0 +1,4 @@
+id: edt-mcp-only
+# the server is the only way to search: no Grep/Glob, files can still be read by path
+servers: [edt-mcp]
+builtins: {read: [Read], write: [Read, Edit, Write]}
