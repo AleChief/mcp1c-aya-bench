@@ -99,6 +99,8 @@ def parse_transcript(lines: list[str]) -> dict:
     return {
         "finished": bool(result),
         "is_error": result.get("is_error"),
+        # set when the session ended on a failed API call (no network, overload, limit): not an answer to score
+        "api_error": result.get("api_error") or (result.get("terminal_reason") == "api_error" or None),
         "answer": "\n\n".join(answers),  # more than one result: a later turn must not hide the answer
         "num_turns": result.get("num_turns"),
         "duration_ms": result.get("duration_ms"),

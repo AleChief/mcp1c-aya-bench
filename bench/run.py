@@ -11,6 +11,10 @@ from pathlib import Path
 from . import agent, check, env, tasks
 
 
+# a session that ended on a failed API call is run again after these pauses, then left unscored
+API_RETRY_WAITS = [60, 300, 900]
+
+
 def expand_suite(suite: dict) -> list[dict]:
     """Toolset entries: {toolset: regsorm, version: "1.19.15"} or {toolset: baseline}."""
     out = []
@@ -156,9 +160,22 @@ def run_suite(suite_path: Path, only_toolset: str | None = None, dry_run: bool =
                 for inst, rep, out in todo:
                     access = inst.get("access", "read")
                     builtins = tset["builtins"]["write" if access == "write" else "read"]
-                    t_from = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime())
-                    meta = agent.run_session(inst["prompt"], model["model"], servers, builtins, ws, out,
-                                             int(inst["budget"]["minutes"] * 60), tset.get("slash_commands", False))
+                    for attempt, wait in enumerate(API_RETRY_WAITS + [None], 1):
+                        t_from = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime())
+                        meta = agent.run_session(inst["prompt"], model["model"], servers, builtins, ws, out,
+                                                 int(inst["budget"]["minutes"] * 60), tset.get("slash_commands", False))
+                        if not meta.get("api_error"):
+                            break
+                        if access == "write":
+                            env.reset(ws, keep, src)
+                        if wait is None:
+                            break
+                        log(f"  {inst['instance']} run{rep}: API error ({meta['api_error']}), attempt {attempt}, retry in {wait} s")
+                        time.sleep(wait)
+                    if meta.get("api_error"):
+                        # no score.json: the next run of the suite picks the session up again
+                        log(f"  {inst['instance']} run{rep}: API error ({meta['api_error']}) after {attempt} attempts, left unscored")
+                        continue
                     t_to = time.strftime("%Y-%m-%dT%H:%M:%S.999Z", time.gmtime(time.time() + 5))
                     sc = check.score(inst, meta.get("answer", ""), ws, ib)
                     for s in live:
