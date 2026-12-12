@@ -37,6 +37,7 @@ def release_dir(server_id: str, version: str) -> Path:
 
 def verify(server_id: str, version: str) -> None:
     """Raise IntegrityError unless the cached release matches the manifest."""
+    version = env.build_version(server_id, version)
     v = env.manifest("servers", server_id)["versions"][version]
     d = release_dir(server_id, version)
     if v.get("url"):
@@ -77,6 +78,7 @@ def _extract(archive: Path, dest: Path) -> None:
 
 
 def fetch(server_id: str, version: str) -> str:
+    version = env.build_version(server_id, version)
     v = env.manifest("servers", server_id)["versions"][version]
     d = release_dir(server_id, version)
     d.mkdir(parents=True, exist_ok=True)
