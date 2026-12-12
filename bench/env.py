@@ -6,6 +6,7 @@ import ctypes
 import json
 import os
 import shutil
+import stat
 import subprocess
 import time
 from pathlib import Path
@@ -83,6 +84,11 @@ def _git(ws: Path, *args: str, check: bool = True) -> str:
     return subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", check=check).stdout
 
 
+def _force_remove(func, path, _exc) -> None:
+    os.chmod(path, stat.S_IWRITE)  # git keeps object files read-only
+    func(path)
+
+
 def workspace(config_id: str, slot: str, source: str = "xml", ignore: list[str] = ()) -> Path:
     """A private copy of the configuration sources for one server version (slot), kept as a git repo
     so that agent edits are reset in seconds and the agent's diff is exact."""
@@ -90,7 +96,7 @@ def workspace(config_id: str, slot: str, source: str = "xml", ignore: list[str] 
     if (ws / ".git").exists():
         if _git(ws, "rev-parse", "-q", "--verify", "HEAD", check=False).strip():
             return ws
-        shutil.rmtree(ws / ".git")  # an earlier attempt died before the first commit: redo it
+        shutil.rmtree(ws / ".git", onexc=_force_remove)  # an earlier attempt died before the first commit: redo it
     src = Path(config_paths(config_id)[source])
     ws.mkdir(parents=True, exist_ok=True)
     subprocess.run(["robocopy", str(src), str(ws), "/MIR", "/XD", ".git", ".code-index", ".claude",
