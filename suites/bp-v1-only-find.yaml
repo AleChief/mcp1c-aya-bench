@@ -1,0 +1,12 @@
+id: bp-v1
+config: bp-3.0.210.11
+frozen: bp-v1
+blocks: [find]
+models: [sonnet]
+repeats: 3
+seed: 1
+# "server only" on the find block for the servers the agent never picked on its own
+toolsets:
+  - {toolset: rlm-only, version: "1.53.0"}
+  - {toolset: feenlace-only, version: "1.24.7"}
+  - {toolset: regsorm-only, version: "1.19.15"}
