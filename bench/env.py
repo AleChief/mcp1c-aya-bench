@@ -78,7 +78,7 @@ def run_placed(cmd: list[str], mask: str, log: Path, env: dict | None = None, cw
 # --- workspaces ------------------------------------------------------------------------------
 
 def _git(ws: Path, *args: str, check: bool = True) -> str:
-    cmd = ["git", "-C", str(ws), "-c", "core.autocrlf=false", "-c", "core.quotepath=false",
+    cmd = ["git", "-C", str(ws), "-c", "core.autocrlf=false", "-c", "core.quotepath=false", "-c", "core.longpaths=true",
            "-c", "user.name=bench", "-c", "user.email=bench@localhost", *args]
     return subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", check=check).stdout
 
@@ -88,7 +88,9 @@ def workspace(config_id: str, slot: str, source: str = "xml", ignore: list[str] 
     so that agent edits are reset in seconds and the agent's diff is exact."""
     ws = Path(machine()["workspaces"]) / config_id / slot
     if (ws / ".git").exists():
-        return ws
+        if _git(ws, "rev-parse", "-q", "--verify", "HEAD", check=False).strip():
+            return ws
+        shutil.rmtree(ws / ".git")  # an earlier attempt died before the first commit: redo it
     src = Path(config_paths(config_id)[source])
     ws.mkdir(parents=True, exist_ok=True)
     subprocess.run(["robocopy", str(src), str(ws), "/MIR", "/XD", ".git", ".code-index", ".claude",

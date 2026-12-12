@@ -1,0 +1,4 @@
+id: unica-only
+# the server is the only way to search: no Grep/Glob, files can still be read by path
+servers: [unica]
+builtins: {read: [Read], write: [Read, Edit, Write]}
