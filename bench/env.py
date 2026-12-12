@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ctypes
+import json
 import os
 import shutil
 import subprocess
@@ -37,6 +38,17 @@ def config_paths(config_id: str) -> dict:
 
 
 # --- CPU placement ---------------------------------------------------------------------------
+
+def _alive(pid: int) -> bool:
+    SYNCHRONIZE = 0x00100000
+    h = ctypes.windll.kernel32.OpenProcess(SYNCHRONIZE, False, pid)
+    if not h:
+        return False
+    try:
+        return ctypes.windll.kernel32.WaitForSingleObject(h, 0) == 0x102  # WAIT_TIMEOUT: still running
+    finally:
+        ctypes.windll.kernel32.CloseHandle(h)
+
 
 def set_affinity(pid: int, mask_hex: str) -> None:
     PROCESS_SET_INFORMATION, PROCESS_QUERY_INFORMATION = 0x0200, 0x0400
@@ -140,18 +152,31 @@ class Server:
                                        stdout=open(self.home / "daemon.out", "ab"), stderr=subprocess.STDOUT,
                                        creationflags=BELOW_NORMAL)
         set_affinity(self.daemon.pid, mask)
+        placed = set()
         deadline = time.time() + timeout_s
         while ready and time.time() < deadline:
+            real = self._detached_pid()
+            if real and real not in placed:
+                set_affinity(real, mask)  # the launcher may spawn the daemon before its own mask is set
+                placed.add(real)
             if log.exists() and ready["text"] in log.read_text(encoding="utf-8", errors="replace"):
                 return
-            if self.daemon.poll() is not None:
+            if self.daemon.poll() is not None and not (self.daemon.returncode == 0 and real and _alive(real)):
                 raise RuntimeError(f"{self.id} daemon exited, see {self.home}")
             time.sleep(3)
         if ready:
             raise TimeoutError(f"{self.id} daemon not ready in {timeout_s} s")
 
+    def _detached_pid(self) -> int | None:
+        """Some daemons (bsl-indexer `daemon run`) start the real process and exit; it records itself here."""
+        f = self.home / "daemon.json"
+        try:
+            return int(json.loads(f.read_text(encoding="utf-8"))["pid"]) if f.exists() else None
+        except (ValueError, KeyError):
+            return None
+
     def stop_daemon(self) -> None:
-        if self.daemon and self.daemon.poll() is None:
+        if self.daemon is not None:
             d = self.m["daemon"]
             subprocess.run([self.exe, "daemon", "stop"], env={**os.environ, **{k: self.fmt(v) for k, v in d["env"].items()}},
                            capture_output=True, timeout=60)
@@ -159,6 +184,10 @@ class Server:
                 self.daemon.wait(60)
             except subprocess.TimeoutExpired:
                 self.daemon.kill()
+            real = self._detached_pid()
+            deadline = time.time() + 60
+            while real and _alive(real) and time.time() < deadline:
+                time.sleep(1)
 
     def mcp_entry(self) -> dict:
         m = self.m["mcp"]
