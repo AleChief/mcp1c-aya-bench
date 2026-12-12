@@ -182,11 +182,15 @@ def exported_methods(root: Path, server_only: bool = True) -> list[tuple[str, st
 
 
 def pick_methods(root: Path, count: int, seed: int, min_callers: int = 3, max_callers: int = 15,
-                 need_form: str | None = None, sample: int = 400) -> list[dict]:
+                 need_form: str | None = None, sample: int = 400, min_namesakes: int = 1) -> list[dict]:
     """Random exported methods whose caller-procedure count is in range; optionally with at least one call of
-    the given form ('variable' or 'common-module')."""
+    the given form ('variable' or 'common-module') and exported under the same name by at least min_namesakes
+    common modules (a search by the bare name then finds the calls of the other modules too)."""
     rnd = random.Random(seed)
-    cands = exported_methods(root)
+    names: dict[str, int] = {}
+    for _, m in exported_methods(root, server_only=False):
+        names[m.lower()] = names.get(m.lower(), 0) + 1
+    cands = [x for x in exported_methods(root) if names[x[1].lower()] >= min_namesakes]
     rnd.shuffle(cands)
     out = []
     for module, method in cands[:sample]:
@@ -196,7 +200,7 @@ def pick_methods(root: Path, count: int, seed: int, min_callers: int = 3, max_ca
             continue
         if need_form and not any(c["form"] == need_form for c in cs):
             continue
-        out.append({"module": module, "method": method, "callers": len(procs)})
+        out.append({"module": module, "method": method, "callers": len(procs), "namesakes": names[method.lower()]})
         if len(out) == count:
             break
     return out

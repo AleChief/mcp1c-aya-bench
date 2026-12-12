@@ -1,0 +1,21 @@
+id: bp-v1
+config: bp-3.0.210.11
+frozen: bp-v1
+# level 2 of the find and query blocks: harder templates where almost every toolset solved level 1;
+# the same frozen set, the level-1 results stay as they are. Baseline first: it decides which templates stay.
+blocks: [find-2, query-2]
+models: [sonnet]
+repeats: 3
+seed: 1
+toolsets:
+  - baseline
+  - {toolset: regsorm, version: "1.18.0"}
+  - {toolset: regsorm, version: "1.19.15"}
+  - {toolset: unica, version: "0.17.0"}
+  - {toolset: unica, version: "0.18.0-alpha.20"}
+  - {toolset: unica, version: "0.18.0-alpha.20+full"}
+  - {toolset: rlm, version: "1.53.0"}
+  - {toolset: rlm, version: "1.53.0+llm"}
+  - {toolset: feenlace, version: "1.24.7"}
+  - {toolset: feenlace, version: "1.25.1+99e2266"}
+  - {toolset: feenlace, version: "1.25.1+99e2266+live"}

@@ -152,6 +152,27 @@ class Session:
         batch.Columns.Get(batch.Columns.Count() - 1).Alias = alias
         return {"text": s.GetQueryText()}
 
+    def schema_add_join(self, text: str, table: str, alias: str, cond: str, field: str, field_alias: str) -> dict:
+        """Left join of a new source to the source the condition refers to, plus one selected field from it."""
+        s = self._schema(text)
+        batch = s.QueryBatch.Get(s.QueryBatch.Count() - 1)
+        op = batch.Operators.Get(0)
+        op.Sources.Add(table, alias)
+        left_alias = cond.split("=")[1].strip().split(".")[0]
+        left = next(op.Sources.Get(i) for i in range(op.Sources.Count()) if op.Sources.Get(i).Source.Alias == left_alias)
+        # the platform links a new source by itself (new LEFT JOIN old, by a guessed condition): drop that link
+        for i in range(op.Sources.Count()):
+            src = op.Sources.Get(i)
+            for k in reversed(range(src.Joins.Count())):
+                if alias in (src.Source.Alias, src.Joins.Get(k).Source.Source.Alias):
+                    src.Joins.Delete(k)
+        left.Joins.Add(alias, cond)  # returns no join object through COM: look it up
+        join = next(left.Joins.Get(k) for k in range(left.Joins.Count()) if left.Joins.Get(k).Source.Source.Alias == alias)
+        join.JoinType = self.ib.QuerySchemaJoinType.LeftOuter
+        op.SelectedFields.Add(field)
+        batch.Columns.Get(batch.Columns.Count() - 1).Alias = field_alias
+        return {"text": s.GetQueryText()}
+
     def schema_add_condition(self, text: str, cond: str) -> dict:
         s = self._schema(text)
         batch = s.QueryBatch.Get(s.QueryBatch.Count() - 1)
