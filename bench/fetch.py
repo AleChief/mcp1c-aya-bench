@@ -8,6 +8,7 @@ the check there is the installed version.
 from __future__ import annotations
 
 import hashlib
+import os
 import subprocess
 import sys
 import tarfile
@@ -45,6 +46,15 @@ def verify(server_id: str, version: str) -> None:
         got = sha256(f)
         if got != v["sha256"]:
             raise IntegrityError(f"{server_id} {version}: sha256 {got} != {v['sha256']}")
+    elif v.get("git"):
+        exe = d / v["exe"]
+        if not exe.exists():
+            raise IntegrityError(f"{server_id} {version}: not built (python -m bench fetch)")
+        head = subprocess.run(["git", "-C", str(d / "src"), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+        if head != v["git"]["commit"]:
+            raise IntegrityError(f"{server_id} {version}: source at {head or 'nothing'}, manifest {v['git']['commit']}")
+        if v.get("sha256") and sha256(exe) != v["sha256"]:
+            raise IntegrityError(f"{server_id} {version}: built file sha256 {sha256(exe)} != {v['sha256']}")
     elif v.get("pypi"):
         exe = d / v["exe"]
         if not exe.exists():
@@ -83,6 +93,17 @@ def fetch(server_id: str, version: str) -> str:
         if v.get("exe") and not (d / v["exe"]).exists() and f.suffix != ".exe":
             _extract(f, d)
         return "ok"
+    if v.get("git"):
+        # an unreleased build of the default branch: exact commit, the project's own build command
+        g, src = v["git"], d / "src"
+        if not (src / ".git").exists():
+            subprocess.run(["git", "init", "-q", str(src)], check=True)
+            subprocess.run(["git", "-C", str(src), "fetch", "-q", "--depth", "1", g["repo"], g["commit"]], check=True)
+            subprocess.run(["git", "-C", str(src), "-c", "advice.detachedHead=false", "checkout", "-q", "FETCH_HEAD"], check=True)
+        if not (d / v["exe"]).exists():
+            subprocess.run(g["build"], cwd=src, check=True, env={**os.environ, **(g.get("env") or {})})
+        verify(server_id, version)
+        return f"built {g['commit'][:8]}, sha256 {sha256(d / v['exe'])}"
     if v.get("pypi"):
         if not (d / v["exe"]).exists():
             subprocess.run([sys.executable, "-m", "venv", str(d / ".venv")], check=True)
