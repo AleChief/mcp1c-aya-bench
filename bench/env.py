@@ -29,7 +29,7 @@ def machine() -> dict:
 
 
 def manifest(kind: str, ident: str) -> dict:
-    """kind: models | clients | toolsets | configs | servers."""
+    """kind: models | clients | toolsets | configs | servers | skillsets."""
     p = ROOT / kind / ident / "server.yaml" if kind == "servers" else ROOT / kind / f"{ident}.yaml"
     return load_yaml(p)
 

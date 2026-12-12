@@ -1,0 +1,17 @@
+# Skills for the "agent + skills" toolset: the read-only part of a popular 1C skill set plus our own rules.
+# Upstream files are downloaded at the pinned commit and checked by sha256; they are not copied into this repository.
+id: cc-1c-read+aya
+label: "cc-1c-skills (чтение) + правила поиска"
+upstream:
+  - repo: Nikolay-Shirokov/cc-1c-skills
+    commit: 6083b0202bdebf5ffb88725451aedf83244c415f
+    license: MIT
+    root: .claude/skills          # repository path that maps to .claude/skills in the workspace
+    # only the skills that read the dump: editing, build and database skills are left out
+    files:
+      meta-info/SKILL.md: ba9b3c846c0395f20a4a762f56d985801827940075a3ba23cfa4d891e2d3f818
+      meta-info/scripts/meta-info.ps1: cadf93dfb7b4ac8b7added7c9a5b882448e1dcd1c2954c8358c1de28b8275a81
+      cf-info/SKILL.md: cf939ec56b839b813a4f0c3f6e2b0a922679df324ffecadba1b6c52b6f3f2db7
+      cf-info/scripts/cf-info.ps1: 885521b3f0871c91c4177e813601f58894fcbd0cf62e69f50410d660f944b797
+# skills kept in this repository (skills/<dir>), installed as .claude/skills/<dir>
+local: [aya-1c-dump-search]

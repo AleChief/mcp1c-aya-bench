@@ -1,0 +1,10 @@
+id: bp-v1
+config: bp-3.0.210.11
+frozen: bp-v1
+# agent + skills (no MCP server) on both levels of the find and query blocks; the same frozen set and results
+blocks: [find, query, find-2, query-2]
+models: [sonnet]
+repeats: 3
+seed: 1
+toolsets:
+  - {toolset: skills, version: "cc-1c-read+aya"}

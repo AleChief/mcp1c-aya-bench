@@ -71,6 +71,11 @@ def prepare(ts: dict, config_id: str, mask: str, log, results: Path | None = Non
     """Start what the toolset needs; return (mcp servers for the agent, Server objects to stop, workspace)."""
     tset = env.manifest("toolsets", ts["toolset"])
     servers, live = {}, []
+    if tset.get("skillset"):
+        from .fetch import install_skillset
+        ws = env.workspace(config_id, slot_name(ts), ignore=[".claude/"])  # git clean between sessions keeps it
+        log(f"skills {ts['version']}: {', '.join(install_skillset(ts['version'], ws))}")
+        return servers, live, ws
     if not tset["servers"]:
         ws = env.workspace(config_id, "baseline")
         return servers, live, ws
@@ -153,7 +158,7 @@ def run_suite(suite_path: Path, only_toolset: str | None = None, dry_run: bool =
                     builtins = tset["builtins"]["write" if access == "write" else "read"]
                     t_from = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime())
                     meta = agent.run_session(inst["prompt"], model["model"], servers, builtins, ws, out,
-                                             int(inst["budget"]["minutes"] * 60))
+                                             int(inst["budget"]["minutes"] * 60), tset.get("slash_commands", False))
                     t_to = time.strftime("%Y-%m-%dT%H:%M:%S.999Z", time.gmtime(time.time() + 5))
                     sc = check.score(inst, meta.get("answer", ""), ws, ib)
                     for s in live:
