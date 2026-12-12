@@ -104,7 +104,7 @@ def prepare(ts: dict, config_id: str, mask: str, log, results: Path | None = Non
 
 
 def run_suite(suite_path: Path, only_toolset: str | None = None, dry_run: bool = False, limit: int | None = None,
-              only_task: str | None = None) -> None:
+              only_task: str | None = None, mask: str | None = None) -> None:
     suite = env.load_yaml(suite_path)
     mach = env.machine()
     config_id = suite["config"]
@@ -122,7 +122,7 @@ def run_suite(suite_path: Path, only_toolset: str | None = None, dry_run: bool =
         with open(logf, "a", encoding="utf-8") as fh:
             fh.write(line + "\n")
 
-    mask = mach["affinity"]["timing"]  # indexing time and server speed are measured: fixed P-cores
+    mask = mask or mach["affinity"]["timing"]  # indexing time and server speed are measured: fixed P-cores
     for model_id in suite["models"]:
         model = env.manifest("models", model_id)
         for ts in expand_suite(suite):
@@ -166,7 +166,7 @@ def run_suite(suite_path: Path, only_toolset: str | None = None, dry_run: bool =
                             sc.update(_sub_llm_usage(s.v["sub_llm"], t_from, t_to))
                     sc.update({"instance": inst["instance"], "task": inst["task"], "block": inst["block"],
                                "hard_class": inst["hard_class"], "toolset": ts["toolset"], "version": ts["version"],
-                               "model": model_id, "run": rep})
+                               "model": model_id, "run": rep, "mask": mask})
                     if access == "write":
                         (out / "diff.patch").write_text(env.diff(ws), encoding="utf-8")
                         env.reset(ws, keep, src)
