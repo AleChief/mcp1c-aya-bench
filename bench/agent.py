@@ -61,9 +61,11 @@ def claude_command(model: str, mcp_path: Path, builtins: list[str], server_alias
 def subscription_env() -> dict:
     """Subscription login: an ANTHROPIC_* key in the environment would silently take precedence.
     Background tasks are off: a background shell that ends after the answer starts a second turn, and its short
-    result would replace the answer."""
+    result would replace the answer.
+    CLAUDE.md files are off: --setting-sources project still loads the user's own ~/.claude/CLAUDE.md."""
     env = {k: v for k, v in os.environ.items() if not k.startswith("ANTHROPIC_")}
     env["CLAUDE_CODE_DISABLE_BACKGROUND_TASKS"] = "1"
+    env["CLAUDE_CODE_DISABLE_CLAUDE_MDS"] = "1"
     return env
 
 
