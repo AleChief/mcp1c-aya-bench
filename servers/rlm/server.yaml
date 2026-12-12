@@ -5,6 +5,13 @@ capabilities: [read]
 versions:
   "1.53.0": {date: 2026-11-26, pypi: "rlm-tools-bsl==1.53.0", exe: .venv/Scripts/rlm-tools-bsl.exe,
              index_exe: .venv/Scripts/rlm-bsl-index.exe}
+  # the same release with llm_query enabled: a second model (Claude Haiku 5.5, no reasoning) through a local OmniRoute
+  # gateway to OpenRouter; the gateway key comes from the environment, its calls are counted from the gateway log
+  "1.53.0+llm": {date: 2026-11-26, label: "1.53.0 + llm_query (Haiku 5.5)", pypi: "rlm-tools-bsl==1.53.0",
+                 exe: .venv/Scripts/rlm-tools-bsl.exe, index_exe: .venv/Scripts/rlm-bsl-index.exe,
+                 env: {RLM_LLM_BASE_URL: "http://localhost:20128/v1", RLM_LLM_MODEL: "openrouter/anthropic/claude-haiku-5.5-none"},
+                 env_from: {RLM_LLM_API_KEY: OMNIROUTE_API_KEY},
+                 sub_llm: {log: "~/.omniroute/storage.sqlite", model_like: "claude-haiku-5.5"}}
 # the method index goes to the bench home of the server, not to the user profile
 env: {RLM_INDEX_DIR: "{home}", PYTHONIOENCODING: "utf-8"}
 index: ["{index_exe}", "index", "build", "{ws}"]

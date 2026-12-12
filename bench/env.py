@@ -152,6 +152,7 @@ class Server:
         self.bin = Path(mach["bin_cache"]) / f"{server_id}-v{version}"
         self.exe = str(self.bin / v["exe"]) if v.get("exe") else ""
         self.index_exe = str(self.bin / v["index_exe"]) if v.get("index_exe") else self.exe
+        self.v = v
         self.ws = workspace(config_id, f"{server_id}-{version}", self.m.get("source", "xml"), self.m.get("ignore_in_ws", []))
         self.home = Path(mach["work"]) / "homes" / config_id / f"{server_id}-{version}"
         self.home.mkdir(parents=True, exist_ok=True)
@@ -164,7 +165,7 @@ class Server:
     def index(self, mask: str) -> float | None:
         if not self.m.get("index"):
             return None
-        env = {**(self.m.get("env") or {}), **(self.m.get("daemon", {}).get("env") or {})}
+        env = {**(self.m.get("env") or {}), **(self.v.get("env") or {}), **(self.m.get("daemon", {}).get("env") or {})}
         return run_placed([self.fmt(x) for x in self.m["index"]], mask, self.home / "index.log",
                           env={k: self.fmt(v) for k, v in env.items()})
 
@@ -225,7 +226,47 @@ class Server:
         if "url" in m:
             return {"url": m["url"]}
         return {"command": [self.fmt(x) for x in m["command"]], "cwd": self.fmt(m.get("cwd", "")) or None,
-                "env": {k: self.fmt(v) for k, v in {**(self.m.get("env") or {}), **(m.get("env") or {})}.items()}}
+                "env": {k: self.fmt(v) for k, v in {**(self.m.get("env") or {}), **(self.v.get("env") or {}),
+                                                     **(m.get("env") or {})}.items()}}
+
+    def export_secrets(self) -> list[str]:
+        """Put secrets the server needs into this process's environment: the agent client passes its own environment
+        to stdio servers, so the value never lands in mcp.json or in the results."""
+        names = []
+        for k, src in (self.v.get("env_from") or {}).items():
+            os.environ[k] = secret(src)
+            names.append(k)
+        return names
+
+    def warmup_spec(self) -> dict | None:
+        return self.v.get("warmup", self.m.get("warmup"))
+
+    def stop_spawned(self) -> int:
+        """Stop background processes the server spawned for itself (unica keeps a daemon per state directory):
+        only those whose command line names this server's own home, i.e. started by the bench for this slot."""
+        mark = self.v.get("spawned_cmdline") or self.m.get("spawned_cmdline")
+        if not mark:
+            return 0
+        needle = self.fmt(mark).replace("'", "''")
+        ps = ("$n=0; Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -and $_.CommandLine.Contains('" + needle +
+              "') } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue; $n++ }; $n")
+        out = subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, text=True).stdout.strip()
+        return int(out or 0)
+
+
+def secret(name: str) -> str:
+    """A secret from the environment or, on Windows, the user's registry environment. Never written to files."""
+    val = os.environ.get(name)
+    if not val and os.name == "nt":
+        import winreg
+        try:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment") as h:
+                val = winreg.QueryValueEx(h, name)[0]
+        except OSError:
+            val = None
+    if not val:
+        raise RuntimeError(f"secret {name} is not set")
+    return val
 
 
 def which_ok(name: str) -> bool:

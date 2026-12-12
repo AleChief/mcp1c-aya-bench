@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import random
 import time
 from pathlib import Path
@@ -32,19 +33,38 @@ def _warmup(s) -> float:
     only in server mode, and a session shorter than that build would never see a ready index."""
     import time
     from .mcp_client import StdioClient
-    w, e = s.m["warmup"], s.mcp_entry()
+    import re
+    w, e = s.warmup_spec(), s.mcp_entry()
     c = StdioClient(e["command"], cwd=e["cwd"], env=e["env"])
     t0 = time.time()
     try:
         c.initialize()
         c.list_tools()
         while time.time() - t0 < w.get("timeout", 900):
-            if not c.call(w["tool"], w.get("args", {}), timeout=600).is_error:
+            r = c.call(w["tool"], w.get("args", {}), timeout=600)
+            # a server may answer with a receipt "still working, call <tool> with {...}" and finish in the background
+            while not r.is_error and (m := re.search(r"Call (\S+) with (\{.*?\})", r.text or "")) and time.time() - t0 < w.get("timeout", 900):
+                r = c.call(m.group(1), {**json.loads(m.group(2)), **w.get("poll_args", {})}, timeout=600)
+            if not r.is_error:
                 return time.time() - t0
-            time.sleep(1)
+            time.sleep(w.get("retry_s", 1))
         raise RuntimeError(f"{s.id}: warm-up call never succeeded")
     finally:
         c.close()
+
+
+def _sub_llm_usage(spec: dict, since: str, until: str) -> dict:
+    """Calls a server made to a second model through a local gateway during one session (OmniRoute call log)."""
+    import sqlite3
+    db = Path(os.path.expanduser(spec["log"]))
+    con = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+    try:
+        row = con.execute("select count(*), coalesce(sum(tokens_in),0), coalesce(sum(tokens_out),0), "
+                          "coalesce(sum(tokens_cache_read),0) from call_logs where timestamp >= ? and timestamp <= ? "
+                          "and requested_model like ?", (since, until, f"%{spec['model_like']}%")).fetchone()
+    finally:
+        con.close()
+    return {"sub_llm_calls": row[0], "sub_llm_in": row[1], "sub_llm_out": row[2], "sub_llm_cache_read": row[3]}
 
 
 def prepare(ts: dict, config_id: str, mask: str, log, results: Path | None = None) -> tuple[dict, list, Path]:
@@ -58,12 +78,13 @@ def prepare(ts: dict, config_id: str, mask: str, log, results: Path | None = Non
         from .fetch import verify
         verify(sid, ts["version"])  # a release whose sha256 does not match is never started
         s = env.Server(sid, ts["version"], config_id)
+        s.export_secrets()
         fixed = env.restore_mtimes(s.ws, Path(env.config_paths(config_id)[s.m.get("source", "xml")]))
         if fixed:
             log(f"{sid} {ts['version']}: restored mtime of {fixed} files")
-        if s.m.get("index") and not (s.home / "index.done").exists():
-            secs = s.index(mask)
-            if s.m.get("warmup"):
+        if (s.m.get("index") or s.warmup_spec()) and not (s.home / "index.done").exists():
+            secs = (s.index(mask) or 0) if s.m.get("index") else 0
+            if s.warmup_spec():
                 secs += _warmup(s)
             size = sum(_size(s.ws / d) for d in s.m.get("ignore_in_ws", [])) + _size(s.home)
             info = {"seconds": round(secs, 1), "bytes": size, "mask": mask}
@@ -130,9 +151,14 @@ def run_suite(suite_path: Path, only_toolset: str | None = None, dry_run: bool =
                 for inst, rep, out in todo:
                     access = inst.get("access", "read")
                     builtins = tset["builtins"]["write" if access == "write" else "read"]
+                    t_from = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime())
                     meta = agent.run_session(inst["prompt"], model["model"], servers, builtins, ws, out,
                                              int(inst["budget"]["minutes"] * 60))
+                    t_to = time.strftime("%Y-%m-%dT%H:%M:%S.999Z", time.gmtime(time.time() + 5))
                     sc = check.score(inst, meta.get("answer", ""), ws, ib)
+                    for s in live:
+                        if s.v.get("sub_llm"):
+                            sc.update(_sub_llm_usage(s.v["sub_llm"], t_from, t_to))
                     sc.update({"instance": inst["instance"], "task": inst["task"], "block": inst["block"],
                                "hard_class": inst["hard_class"], "toolset": ts["toolset"], "version": ts["version"],
                                "model": model_id, "run": rep})
@@ -147,3 +173,4 @@ def run_suite(suite_path: Path, only_toolset: str | None = None, dry_run: bool =
                     ib.__exit__(None, None, None)
                 for s in live:
                     s.stop_daemon()
+                    s.stop_spawned()

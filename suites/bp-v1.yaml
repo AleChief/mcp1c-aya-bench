@@ -13,6 +13,8 @@ toolsets:
   - {toolset: regsorm, version: "1.19.15"}
   - {toolset: unica, version: "0.17.0"}
   - {toolset: unica, version: "0.18.0-alpha.20"}
+  - {toolset: unica, version: "0.18.0-alpha.20+full"}
   - {toolset: rlm, version: "1.53.0"}
+  - {toolset: rlm, version: "1.53.0+llm"}
   - {toolset: feenlace, version: "1.24.7"}
   - {toolset: feenlace, version: "1.25.1+99e2266"}
