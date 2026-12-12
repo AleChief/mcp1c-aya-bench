@@ -21,6 +21,7 @@ def load(suite_id: str) -> list[dict]:
         rows.append({**s, "model": model, "slot": toolset, "wall_s": m.get("wall_s"), "out_tok": m.get("output_tokens"),
                      "in_tok": (m.get("input_tokens") or 0) + (m.get("cache_read_tokens") or 0) + (m.get("cache_write_tokens") or 0),
                      "calls": m.get("tool_calls"), "tool_errors": m.get("tool_errors"), "timed_out": m.get("timed_out"),
+                     "mcp_calls": sum(v for k, v in (m.get("tool_calls_by_name") or {}).items() if k.startswith("mcp__")),
                      "cost_usd": m.get("cost_usd_reported")})
     return rows
 
@@ -40,6 +41,8 @@ def summary(rows: list[dict], by: tuple[str, ...]) -> list[dict]:
         out.append({**dict(zip(by, key)), "n": n, "pass": round(sum(1 for r in rs if r.get("passed")) / n, 3),
                     "wall_med": _med(r["wall_s"] for r in rs), "out_tok_med": _med(r["out_tok"] for r in rs),
                     "in_tok_med": _med(r["in_tok"] for r in rs), "calls_med": _med(r["calls"] for r in rs),
+                    "mcp_used": round(sum(1 for r in rs if r["mcp_calls"]) / n, 3),
+                    "mcp_calls_med": _med(r["mcp_calls"] for r in rs),
                     "tool_err": sum(r.get("tool_errors") or 0 for r in rs),
                     "timeouts": sum(1 for r in rs if r.get("timed_out")),
                     "cost_sum": round(sum(r.get("cost_usd") or 0 for r in rs), 2)})
