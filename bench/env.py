@@ -141,6 +141,11 @@ def diff(ws: Path) -> str:
 
 # --- servers ---------------------------------------------------------------------------------
 
+def build_version(server_id: str, version: str) -> str:
+    """The version whose release files a version uses: a variant of the same build names it in `same_build_as`."""
+    return manifest("servers", server_id)["versions"][version].get("same_build_as", version)
+
+
 class Server:
     """One server version bound to one workspace."""
 
@@ -149,9 +154,10 @@ class Server:
         self.id, self.version, self.config_id = server_id, version, config_id
         v = self.m["versions"][version]
         mach = machine()
-        self.bin = Path(mach["bin_cache"]) / f"{server_id}-v{version}"
-        self.exe = str(self.bin / v["exe"]) if v.get("exe") else ""
-        self.index_exe = str(self.bin / v["index_exe"]) if v.get("index_exe") else self.exe
+        built = self.m["versions"][build_version(server_id, version)]
+        self.bin = Path(mach["bin_cache"]) / f"{server_id}-v{build_version(server_id, version)}"
+        self.exe = str(self.bin / built["exe"]) if built.get("exe") else ""
+        self.index_exe = str(self.bin / built["index_exe"]) if built.get("index_exe") else self.exe
         self.v = v
         self.ws = workspace(config_id, f"{server_id}-{version}", self.m.get("source", "xml"), self.m.get("ignore_in_ws", []))
         self.home = Path(mach["work"]) / "homes" / config_id / f"{server_id}-{version}"

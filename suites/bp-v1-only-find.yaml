@@ -11,5 +11,6 @@ toolsets:
   - {toolset: rlm-only, version: "1.53.0+llm"}
   - {toolset: feenlace-only, version: "1.24.7"}
   - {toolset: feenlace-only, version: "1.25.1+99e2266"}
+  - {toolset: feenlace-only, version: "1.25.1+99e2266+live"}
   - {toolset: regsorm-only, version: "1.19.15"}
   - {toolset: unica-only, version: "0.18.0-alpha.20+full"}
