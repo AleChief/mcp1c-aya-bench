@@ -7,5 +7,15 @@ versions:
                        sha256: 5089f80b6bf2a5bd71094376a3effb2f43e97a4985e7137e21353a825be64bdd, exe: bin/win-x64/unica.exe}
   "0.18.0-alpha.20":  {date: 2026-12-10, url: "https://github.com/IngvarConsulting/unica/releases/download/v0.18.0-alpha.20/unica-runtime-win-x64.tar.gz",
                        sha256: 9114d1841c46d081c26c47fa59d3aebd59ea156201e10b103f333e5a9159b97b, exe: bin/win-x64/unica.exe}
+  # the "full" archive also carries the bundled analyzers (bsl-analyzer for symbol search); the runtime archive does not
+  "0.18.0-alpha.20+full": {date: 2026-12-10, label: "0.18.0-alpha.20 + bsl-analyzer",
+                       url: "https://github.com/IngvarConsulting/unica/releases/download/v0.18.0-alpha.20/unica-full-win-x64.tar.gz",
+                       sha256: 49f9cbc4e00fbb90df0bbd96a8774e05ea8b5125e419ea321cf77c2dadf6fc29, exe: unica/bin/win-x64/unica.exe,
+                       # cache and daemon state in the bench home; the analyzer warms up once (~8 min on BP) and the daemon
+                       # keeps it warm across sessions; the bench stops that daemon after the series
+                       env: {UNICA_CACHE_DIR: "{home}\\cache", UNICA_PROVIDER_STATE_DIR: "{home}\\state"},
+                       warmup: {tool: unica.search, args: {query: "ПриСозданииНаСервере", role: symbol, limit: 1},
+                                poll_args: {waitMs: 5000}, retry_s: 3, timeout: 1800},
+                       spawned_cmdline: "{home}"}
 # the workspace is the server's working directory
 mcp: {command: ["{exe}", "mcp"], cwd: "{ws}"}
