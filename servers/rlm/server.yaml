@@ -3,6 +3,10 @@ name: Dach-Coin/rlm-tools-bsl
 source: xml
 capabilities: [read]
 versions:
-  "1.53.0": {date: 2026-11-26, pypi: "rlm-tools-bsl==1.53.0", exe: .venv/Scripts/rlm-tools-bsl.exe}
+  "1.53.0": {date: 2026-11-26, pypi: "rlm-tools-bsl==1.53.0", exe: .venv/Scripts/rlm-tools-bsl.exe,
+             index_exe: .venv/Scripts/rlm-bsl-index.exe}
+# the method index goes to the bench home of the server, not to the user profile
+env: {RLM_INDEX_DIR: "{home}", PYTHONIOENCODING: "utf-8"}
+index: ["{index_exe}", "index", "build", "{ws}"]
 mcp: {command: ["{exe}", "--transport", "stdio"], cwd: "{ws}"}
 notes: executes agent-written Python over the sources; run only against a disposable workspace copy
