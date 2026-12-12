@@ -5,7 +5,12 @@ capabilities: [read]
 versions:
   "1.24.7": {date: 2026-11-25, url: "https://github.com/feenlace/mcp-1c/releases/download/v1.24.7/mcp-1c-windows-amd64.exe",
              sha256: 327498e1ed5f658e2871ea2dc9093881fbd3bd39d1c9ad13f15bba3f1eb1e1c7, exe: mcp-1c-windows-amd64.exe}
-  # "12.12": release if published on 12.12, otherwise a build of main (commit and sha256 recorded here)
+  # no release on 12.12: main with accepted changes not yet released; tables show it as "1.25.1+"
+  "1.25.1+99e2266": {date: 2026-12-12, label: "1.25.1+", exe: mcp-1c-windows-amd64.exe,
+                     sha256: 78d6717da0bbc5e7ee1eda5c9dcba580e59a450c7c943c7c021e0f048fba799d,
+                     git: {repo: "https://github.com/feenlace/mcp-1c", commit: 99e2266783dca166672d58f0f265818d2e2cead4,
+                           env: {CGO_ENABLED: "0", GOOS: windows, GOARCH: amd64},
+                           build: [go, build, -ldflags, "-s -w -X main.version=dev-99e22667", -o, ../mcp-1c-windows-amd64.exe, ./cmd/mcp-1c/]}}
 index: ["{exe}", "--dump", "{ws}", "--cache-dir", "{home}", "--build-index"]
 # --build-index leaves a generation the server re-checks and may rebuild on first start: wait for a ready search once
 warmup: {tool: search_code, args: {query: "Процедура"}}
