@@ -7,4 +7,6 @@ versions:
              sha256: 327498e1ed5f658e2871ea2dc9093881fbd3bd39d1c9ad13f15bba3f1eb1e1c7, exe: mcp-1c-windows-amd64.exe}
   # "12.12": release if published on 12.12, otherwise a build of main (commit and sha256 recorded here)
 index: ["{exe}", "--dump", "{ws}", "--cache-dir", "{home}", "--build-index"]
+# --build-index leaves a generation the server re-checks and may rebuild on first start: wait for a ready search once
+warmup: {tool: search_code, args: {query: "Процедура"}}
 mcp: {command: ["{exe}", "--dump", "{ws}", "--cache-dir", "{home}", "--quiet"], env: {MCP_1C_NO_TTY: "1"}}

@@ -27,6 +27,26 @@ def _size(path: Path) -> int:
     return sum(f.stat().st_size for f in path.rglob("*") if f.is_file()) if path.exists() else 0
 
 
+def _warmup(s) -> float:
+    """Start the server once and repeat one tool call until it succeeds: some servers (feenlace) finish the index
+    only in server mode, and a session shorter than that build would never see a ready index."""
+    import time
+    from .mcp_client import StdioClient
+    w, e = s.m["warmup"], s.mcp_entry()
+    c = StdioClient(e["command"], cwd=e["cwd"], env=e["env"])
+    t0 = time.time()
+    try:
+        c.initialize()
+        c.list_tools()
+        while time.time() - t0 < w.get("timeout", 900):
+            if not c.call(w["tool"], w.get("args", {}), timeout=600).is_error:
+                return time.time() - t0
+            time.sleep(1)
+        raise RuntimeError(f"{s.id}: warm-up call never succeeded")
+    finally:
+        c.close()
+
+
 def prepare(ts: dict, config_id: str, mask: str, log, results: Path | None = None) -> tuple[dict, list, Path]:
     """Start what the toolset needs; return (mcp servers for the agent, Server objects to stop, workspace)."""
     tset = env.manifest("toolsets", ts["toolset"])
@@ -38,8 +58,13 @@ def prepare(ts: dict, config_id: str, mask: str, log, results: Path | None = Non
         from .fetch import verify
         verify(sid, ts["version"])  # a release whose sha256 does not match is never started
         s = env.Server(sid, ts["version"], config_id)
+        fixed = env.restore_mtimes(s.ws, Path(env.config_paths(config_id)[s.m.get("source", "xml")]))
+        if fixed:
+            log(f"{sid} {ts['version']}: restored mtime of {fixed} files")
         if s.m.get("index") and not (s.home / "index.done").exists():
             secs = s.index(mask)
+            if s.m.get("warmup"):
+                secs += _warmup(s)
             size = sum(_size(s.ws / d) for d in s.m.get("ignore_in_ws", [])) + _size(s.home)
             info = {"seconds": round(secs, 1), "bytes": size, "mask": mask}
             (s.home / "index.done").write_text(json.dumps(info), encoding="utf-8")
@@ -96,6 +121,7 @@ def run_suite(suite_path: Path, only_toolset: str | None = None, dry_run: bool =
                 continue
             servers, live, ws = prepare(ts, config_id, mask, log, results)
             keep = [x for s in live for x in s.m.get("ignore_in_ws", [])]
+            src = Path(env.config_paths(config_id)[live[0].m.get("source", "xml") if live else "xml"])
             ib = None
             if any(x[0]["check"]["type"] == "query-result" for x in todo):
                 from .infobase import Infobase
@@ -112,7 +138,7 @@ def run_suite(suite_path: Path, only_toolset: str | None = None, dry_run: bool =
                                "model": model_id, "run": rep})
                     if access == "write":
                         (out / "diff.patch").write_text(env.diff(ws), encoding="utf-8")
-                        env.reset(ws, keep)
+                        env.reset(ws, keep, src)
                     (out / "score.json").write_text(json.dumps(sc, ensure_ascii=False, indent=1), encoding="utf-8")
                     log(f"  {inst['instance']} run{rep}: passed={sc['passed']} r={sc.get('recall')} p={sc.get('precision')} {sc.get('reason', '')} "
                         f"{meta['wall_s']} s, calls={meta['tool_calls']}, out_tok={meta['output_tokens']}")

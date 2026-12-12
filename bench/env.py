@@ -108,9 +108,30 @@ def workspace(config_id: str, slot: str, source: str = "xml", ignore: list[str] 
     return ws
 
 
-def reset(ws: Path, keep: list[str] = ()) -> None:
+def reset(ws: Path, keep: list[str] = (), source: Path | None = None) -> None:
+    touched = [x for x in _git(ws, "diff", "--name-only", "-z").split("\0") if x]
     _git(ws, "reset", "-q", "--hard")  # also drops intent-to-add entries left by diff()
     _git(ws, "clean", "-q", "-fd", *[x for k in keep for x in ("-e", k)])
+    if source:
+        restore_mtimes(ws, source, touched)
+
+
+def restore_mtimes(ws: Path, source: Path, rel_paths: list[str] | None = None) -> int:
+    """Give restored files the modification time of the source dump. Servers that fingerprint the dump by mtime
+    (feenlace) otherwise see a changed configuration after every reset and rebuild the index during the session."""
+    if rel_paths is None:
+        rel_paths = [x for x in _git(ws, "ls-files", "-z").split("\0") if x]
+    fixed = 0
+    for rel in rel_paths:
+        f, src = ws / rel, source / rel
+        try:
+            st = src.stat()
+            if f.stat().st_mtime_ns != st.st_mtime_ns:
+                os.utime(f, ns=(st.st_atime_ns, st.st_mtime_ns))
+                fixed += 1
+        except FileNotFoundError:
+            pass
+    return fixed
 
 
 def diff(ws: Path) -> str:
