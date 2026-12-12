@@ -59,14 +59,19 @@ def claude_command(model: str, mcp_path: Path, builtins: list[str], server_alias
 
 
 def subscription_env() -> dict:
-    """Subscription login: an ANTHROPIC_* key in the environment would silently take precedence."""
-    return {k: v for k, v in os.environ.items() if not k.startswith("ANTHROPIC_")}
+    """Subscription login: an ANTHROPIC_* key in the environment would silently take precedence.
+    Background tasks are off: a background shell that ends after the answer starts a second turn, and its short
+    result would replace the answer."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith("ANTHROPIC_")}
+    env["CLAUDE_CODE_DISABLE_BACKGROUND_TASKS"] = "1"
+    return env
 
 
 def parse_transcript(lines: list[str]) -> dict:
     calls: list[tuple[str, str]] = []
     errors = 0
     result: dict = {}
+    answers: list[str] = []
     models: Counter = Counter()
     for line in lines:
         try:
@@ -85,12 +90,14 @@ def parse_transcript(lines: list[str]) -> dict:
                     errors += 1
         elif ev.get("type") == "result":
             result = ev
+            if ev.get("result"):
+                answers.append(ev["result"])
     usage = result.get("usage") or {}
     repeats = Counter(calls)
     return {
         "finished": bool(result),
         "is_error": result.get("is_error"),
-        "answer": result.get("result") or "",
+        "answer": "\n\n".join(answers),  # more than one result: a later turn must not hide the answer
         "num_turns": result.get("num_turns"),
         "duration_ms": result.get("duration_ms"),
         "cost_usd_reported": result.get("total_cost_usd"),
