@@ -13,6 +13,19 @@ from . import agent, check, env, tasks
 
 # a session that ended on a failed API call is run again after these pauses, then left unscored
 API_RETRY_WAITS = [60, 300, 900]
+# a session that began without its MCP server measured the agent alone: it is run again after these pauses, then left unscored
+MCP_RETRY_WAITS = [30, 120]
+# a server that stays down for this many sessions in a row stops the slot: the rest of its runs would be wasted
+MCP_DOWN_LIMIT = 3
+
+
+def _stand_error(meta: dict) -> tuple[str, str, list[int]] | None:
+    """A session that says nothing about the toolset: (what, detail, pauses before the next attempts)."""
+    if meta.get("api_error"):
+        return "API error", str(meta["api_error"]), API_RETRY_WAITS
+    if meta.get("mcp_not_connected"):
+        return "MCP server not connected", ", ".join(meta["mcp_not_connected"]), MCP_RETRY_WAITS
+    return None
 
 
 def expand_suite(suite: dict) -> list[dict]:
@@ -156,26 +169,35 @@ def run_suite(suite_path: Path, only_toolset: str | None = None, dry_run: bool =
             if any(x[0]["check"]["type"] == "query-result" for x in todo):
                 from .infobase import Infobase
                 ib = Infobase(config_id).__enter__()
+            down = 0  # sessions in a row left unscored because the server was not connected
             try:
                 for inst, rep, out in todo:
                     access = inst.get("access", "read")
                     builtins = tset["builtins"]["write" if access == "write" else "read"]
-                    for attempt, wait in enumerate(API_RETRY_WAITS + [None], 1):
+                    attempt = 0
+                    while True:
+                        attempt += 1
                         t_from = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime())
                         meta = agent.run_session(inst["prompt"], model["model"], servers, builtins, ws, out,
                                                  int(inst["budget"]["minutes"] * 60), tset.get("slash_commands", False))
-                        if not meta.get("api_error"):
+                        err = _stand_error(meta)
+                        if not err:
                             break
                         if access == "write":
                             env.reset(ws, keep, src)
-                        if wait is None:
+                        what, detail, waits = err
+                        if attempt > len(waits):
                             break
-                        log(f"  {inst['instance']} run{rep}: API error ({meta['api_error']}), attempt {attempt}, retry in {wait} s")
-                        time.sleep(wait)
-                    if meta.get("api_error"):
+                        log(f"  {inst['instance']} run{rep}: {what} ({detail}), attempt {attempt}, retry in {waits[attempt - 1]} s")
+                        time.sleep(waits[attempt - 1])
+                    if err:
                         # no score.json: the next run of the suite picks the session up again
-                        log(f"  {inst['instance']} run{rep}: API error ({meta['api_error']}) after {attempt} attempts, left unscored")
+                        log(f"  {inst['instance']} run{rep}: {what} ({detail}) after {attempt} attempts, left unscored")
+                        down = down + 1 if what.startswith("MCP") else 0
+                        if down >= MCP_DOWN_LIMIT:
+                            raise RuntimeError(f"{slot_name(ts)}: MCP server not connected in {down} sessions in a row, slot stopped")
                         continue
+                    down = 0
                     t_to = time.strftime("%Y-%m-%dT%H:%M:%S.999Z", time.gmtime(time.time() + 5))
                     sc = check.score(inst, meta.get("answer", ""), ws, ib)
                     for s in live:

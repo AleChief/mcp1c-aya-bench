@@ -4,7 +4,10 @@ source: xml
 capabilities: [read, write]
 versions:
   "0.17.0":           {date: 2026-11-29, url: "https://github.com/IngvarConsulting/unica/releases/download/v0.17.0/unica-runtime-win-x64.tar.gz",
-                       sha256: 5089f80b6bf2a5bd71094376a3effb2f43e97a4985e7137e21353a825be64bdd, exe: bin/win-x64/unica.exe}
+                       sha256: 5089f80b6bf2a5bd71094376a3effb2f43e97a4985e7137e21353a825be64bdd, exe: bin/win-x64/unica.exe,
+                       # own daemon state: in the shared ~/.unica a later 0.18 left the 0.17 daemon directory unreadable
+                       # ("open private daemon identity directory: Access is denied"), and every 0.17 session started without the server
+                       env: {UNICA_PROVIDER_STATE_DIR: "{home}\\state"}, spawned_cmdline: "{home}"}
   "0.18.0-alpha.20":  {date: 2026-12-10, url: "https://github.com/IngvarConsulting/unica/releases/download/v0.18.0-alpha.20/unica-runtime-win-x64.tar.gz",
                        sha256: 9114d1841c46d081c26c47fa59d3aebd59ea156201e10b103f333e5a9159b97b, exe: bin/win-x64/unica.exe}
   # the "full" archive also carries the bundled analyzers (bsl-analyzer for symbol search); the runtime archive does not
