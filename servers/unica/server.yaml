@@ -20,5 +20,37 @@ versions:
                        warmup: {tool: unica.search, args: {query: "ПриСозданииНаСервере", role: symbol, limit: 1},
                                 poll_args: {waitMs: 5000}, retry_s: 3, timeout: 1800},
                        spawned_cmdline: "{home}"}
+  # as the README installs it for Claude Code: the plugin from the stable channel of the unica-marketplace catalog
+  # (skills + MCP), started by the plugin's own bootstrap, which downloads the pinned runtime and engines (bsl-analyzer)
+  # into the bench home; the plugin is loaded for the session only (--plugin-dir)
+  "0.17.0+readme":    {date: 2026-11-29, label: "0.17.0 (плагин)", same_build_as: "0.17.0",
+                       agent: {files: [{git: "https://github.com/IngvarConsulting/unica-marketplace",
+                                        commit: 6251bfc23234a50ea8580e969a1f8bc5a921de33, dest: marketplace}],
+                               plugin: "{agent}\\marketplace\\plugins\\unica"},
+                       mcp: {command: ["{agent}\\marketplace\\plugins\\unica\\bootstrap\\bin\\win-x64\\unica-bootstrap.exe",
+                                       "run", "--plugin-root", "{agent}\\marketplace\\plugins\\unica"], cwd: "{ws}"},
+                       env: {UNICA_RUNTIME_CACHE_DIR: "{home}\\runtimes", UNICA_CACHE_DIR: "{home}\\cache",
+                             UNICA_PROVIDER_STATE_DIR: "{home}\\state", UNICA_HOST_CONTEXT_REQUIRED: "1",
+                             # Claude Code passes the project directory to plugin servers; the packaged runtime requires it
+                             CLAUDE_PROJECT_DIR: "{ws}"},
+                       warmup: {tool: unica.search, args: {query: "ПриСозданииНаСервере", role: symbol, limit: 1},
+                                poll_args: {waitMs: 5000}, retry_s: 3, timeout: 1800},
+                       spawned_cmdline: "{home}"}
+  # stand's own help: the same plugin behind tools/mcp_strip_tasks.py --wait, which hides the client's Tasks declaration
+  # (unica keeps unica.task.*) and collects a long read-only result itself, as a client with working Tasks would
+  # (issue #3670); tables mark it "+ обход #3670"
+  "0.17.0+readme+fix": {date: 2026-11-29, label: "0.17.0 (плагин) + обход #3670", same_build_as: "0.17.0",
+                       agent: {files: [{git: "https://github.com/IngvarConsulting/unica-marketplace",
+                                        commit: 6251bfc23234a50ea8580e969a1f8bc5a921de33, dest: marketplace}],
+                               plugin: "{agent}\\marketplace\\plugins\\unica"},
+                       mcp: {command: ["python", "{bench}\\tools\\mcp_strip_tasks.py", "--wait",
+                                       "{agent}\\marketplace\\plugins\\unica\\bootstrap\\bin\\win-x64\\unica-bootstrap.exe",
+                                       "run", "--plugin-root", "{agent}\\marketplace\\plugins\\unica"], cwd: "{ws}"},
+                       env: {UNICA_RUNTIME_CACHE_DIR: "{home}\\runtimes", UNICA_CACHE_DIR: "{home}\\cache",
+                             UNICA_PROVIDER_STATE_DIR: "{home}\\state", UNICA_HOST_CONTEXT_REQUIRED: "1",
+                             CLAUDE_PROJECT_DIR: "{ws}"},
+                       warmup: {tool: unica.search, args: {query: "ПриСозданииНаСервере", role: symbol, limit: 1},
+                                poll_args: {waitMs: 5000}, retry_s: 3, timeout: 1800},
+                       spawned_cmdline: "{home}"}
 # the workspace is the server's working directory
 mcp: {command: ["{exe}", "mcp"], cwd: "{ws}"}

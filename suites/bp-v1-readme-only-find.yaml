@@ -1,0 +1,20 @@
+id: bp-v1
+config: bp-3.0.210.11
+frozen: bp-v1
+# "server only" on find level 2, servers set up as their README recommends
+blocks: [find-2]
+models: [sonnet]
+repeats: 3
+seed: 1
+toolsets:
+  - {toolset: feenlace-only, version: "1.24.7+live"}
+  - {toolset: regsorm-only, version: "1.18.0+readme"}
+  - {toolset: regsorm-only, version: "1.19.15+readme"}
+  - {toolset: unica-only, version: "0.17.0+readme"}
+  - {toolset: rlm-only, version: "1.53.0+llm+readme"}
+  - {toolset: edt-mcp-only, version: "2.30.1"}
+  # stand's own help beyond the README, marked in the tables
+  - {toolset: feenlace-only, version: "1.24.7+live+wait"}
+  - {toolset: feenlace-only, version: "1.25.1+99e2266+live+wait"}
+  - {toolset: feenlace-only, version: "1.25.1+99e2266+live+rules+wait"}
+  - {toolset: unica-only, version: "0.17.0+readme+fix"}

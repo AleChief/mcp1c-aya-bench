@@ -7,6 +7,23 @@ versions:
               sha256: a141cd751904f3c2def94a9f3c823aa989735a3df4ab641f34a5a010d710b4eb, exe: bsl-indexer.exe}
   "1.19.15": {date: 2026-12-10, url: "https://github.com/Regsorm/code-index-mcp/releases/download/v1.19.15/bsl-indexer-windows-x64.zip",
               sha256: 0e8086354df31611072c119cadc252648c3614f452deef48a6449845a1e152ff, exe: bsl-indexer.exe}
+  # as the README recommends for Claude Code: the optional code-index-guard hook from the same release (PreToolUse:
+  # denies plain reading where the index serves the file; SessionStart --list-roots: index roots in the context);
+  # its config points at this slot's daemon.toml; hooks come from a session settings file (--settings)
+  "1.18.0+readme": {date: 2026-11-26, label: "1.18.0 + гард", same_build_as: "1.18.0",
+              agent: {files: [{url: "https://github.com/Regsorm/code-index-mcp/releases/download/v1.18.0/code-index-guard-windows-x64.zip",
+                                sha256: e9bc3b4982229c74efbbb42e3f48bfaf78a750534962a9810bb1ebab56c6d1ef, extract: guard}],
+                      config: {"{agent}\\guard\\code-index-guard.toml": "daemon_toml = \"{home_fwd}/daemon.toml\"\n"},
+                      hooks: {PreToolUse: [{matcher: "Read|Grep|Glob|Bash|PowerShell",
+                                             hooks: [{type: command, command: "{agent_fwd}/guard/code-index-guard.exe", timeout: 10}]}],
+                              SessionStart: [{hooks: [{type: command, command: "{agent_fwd}/guard/code-index-guard.exe --list-roots", timeout: 10}]}]}}}
+  "1.19.15+readme": {date: 2026-12-10, label: "1.19.15 + гард", same_build_as: "1.19.15",
+              agent: {files: [{url: "https://github.com/Regsorm/code-index-mcp/releases/download/v1.19.15/code-index-guard-windows-x64.zip",
+                                sha256: 83325e21ce4c103a538f439e8024e4b1a2858503a36397afca341ad3a70d8c7f, extract: guard}],
+                      config: {"{agent}\\guard\\code-index-guard.toml": "daemon_toml = \"{home_fwd}/daemon.toml\"\n"},
+                      hooks: {PreToolUse: [{matcher: "Read|Grep|Glob|Bash|PowerShell",
+                                             hooks: [{type: command, command: "{agent_fwd}/guard/code-index-guard.exe", timeout: 10}]}],
+                              SessionStart: [{hooks: [{type: command, command: "{agent_fwd}/guard/code-index-guard.exe --list-roots", timeout: 10}]}]}}}
 # index lives in {ws}/.code-index; the daemon (one per CODE_INDEX_HOME) serves `serve` sessions
 index: ["{exe}", "index", "{ws}", "--force"]
 daemon:

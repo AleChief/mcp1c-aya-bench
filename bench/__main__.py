@@ -1,11 +1,16 @@
 """python -m bench <command> ...   (doctor | freeze | run)"""
 import argparse
+import sys
 from pathlib import Path
 
 from . import env, run, tasks
 
 
 def main() -> None:
+    # the log echoes Cyrillic (task names, check reasons); with stdout redirected to a file Windows picks the ANSI code
+    # page, and one unencodable line would stop the whole series
+    for stream in (sys.stdout, sys.stderr):
+        stream.reconfigure(encoding="utf-8", errors="replace")
     ap = argparse.ArgumentParser(prog="bench")
     sub = ap.add_subparsers(dest="cmd", required=True)
     f = sub.add_parser("freeze"); f.add_argument("config"); f.add_argument("name"); f.add_argument("--block"); f.add_argument("--task")

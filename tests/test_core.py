@@ -89,6 +89,13 @@ class CheckTest(unittest.TestCase):
                {"file": "CommonModules/М/Ext/Module.bsl", "procedure": "Б "}]
         self.assertTrue(check.score({"check": self.SPEC, "truth": self.TRUTH}, self.answer(got))["passed"])
 
+    def test_edt_paths_match_the_xml_layout(self):
+        got = [{"file": "src/CommonModules/М/Module.bsl", "procedure": "А"},
+               {"file": "src\\CommonModules\\М\\Module.bsl", "procedure": "Б"}]
+        self.assertTrue(check.score({"check": self.SPEC, "truth": self.TRUTH}, self.answer(got))["passed"])
+        self.assertEqual(check.norm_path("src/Documents/Д/Forms/Ф/Module.bsl"),
+                         check.norm_path("Documents/Д/Forms/Ф/Ext/Form/Module.bsl"))
+
     def test_missing_item_fails(self):
         sc = check.score({"check": self.SPEC, "truth": self.TRUTH}, self.answer(self.TRUTH[:1]))
         self.assertFalse(sc["passed"])
