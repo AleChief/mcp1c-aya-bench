@@ -116,12 +116,49 @@ def fetch(server_id: str, version: str) -> str:
     return "nothing to fetch"
 
 
+def agent_dir(server_id: str, version: str) -> Path:
+    return Path(env.machine()["bin_cache"]) / f"{server_id}-v{version}-agent"
+
+
+def fetch_agent(server_id: str, version: str) -> Path | None:
+    """Files a server's README asks to add to the agent (`agent.files` of a version): a file pinned by sha256, unpacked
+    if `extract` names a directory, or a git repository at an exact commit. Idempotent; a mismatch raises."""
+    spec = env.manifest("servers", server_id)["versions"][version].get("agent")
+    if not spec:
+        return None
+    d = agent_dir(server_id, version)
+    d.mkdir(parents=True, exist_ok=True)
+    for f in spec.get("files", []):
+        if f.get("git"):
+            dest = d / f["dest"]
+            if not (dest / ".git").exists():
+                subprocess.run(["git", "init", "-q", str(dest)], check=True)
+                subprocess.run(["git", "-C", str(dest), "fetch", "-q", "--depth", "1", f["git"], f["commit"]], check=True)
+                subprocess.run(["git", "-C", str(dest), "-c", "advice.detachedHead=false", "checkout", "-q", "FETCH_HEAD"], check=True)
+            head = subprocess.run(["git", "-C", str(dest), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+            if head != f["commit"]:
+                raise IntegrityError(f"{server_id} {version}: {f['dest']} at {head or 'nothing'}, manifest {f['commit']}")
+            continue
+        p = d / (f.get("name") or f["url"].rsplit("/", 1)[1])
+        if not p.exists():
+            tmp = p.with_suffix(p.suffix + ".part")
+            urllib.request.urlretrieve(f["url"], tmp)
+            tmp.rename(p)
+        if sha256(p) != f["sha256"]:
+            raise IntegrityError(f"{server_id} {version}: {p.name} does not match sha256")
+        if f.get("extract") and not (d / f["extract"]).exists():
+            _extract(p, d / f["extract"])
+    return d
+
+
 def fetch_all() -> None:
     for p in sorted((env.ROOT / "servers").glob("*/server.yaml")):
         sid = p.parent.name
         for version in env.manifest("servers", sid)["versions"]:
             try:
                 print(f"{sid} {version}: {fetch(sid, version)}")
+                if fetch_agent(sid, version):
+                    print(f"{sid} {version}: agent files ok")
             except Exception as e:  # noqa: BLE001 - report every server, then fail
                 print(f"{sid} {version}: FAILED {e}")
 

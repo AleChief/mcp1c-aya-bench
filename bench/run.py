@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import random
+import shutil
 import time
 from pathlib import Path
 
@@ -45,6 +46,19 @@ def _size(path: Path) -> int:
     return sum(f.stat().st_size for f in path.rglob("*") if f.is_file()) if path.exists() else 0
 
 
+def _receipt_next(r) -> tuple[str, dict] | None:
+    """The follow-up call of a "still working" receipt: in the text ("Call <tool> with {...}") or, in unica 0.17, in
+    the structured result (`data.task.status` queued/working and a `next` call)."""
+    import re
+    if m := re.search(r"Call (\S+) with (\{.*?\})", r.text or ""):
+        return m.group(1), json.loads(m.group(2))
+    st = r.structured or {}
+    task = (st.get("data") or {}).get("task") or {}
+    if task.get("status") in ("queued", "working", "running") and st.get("next"):
+        return st["next"][0]["tool"], st["next"][0].get("args", {})
+    return None
+
+
 def _warmup(s) -> float:
     """Start the server once and repeat one tool call until it succeeds: some servers (feenlace) finish the index
     only in server mode, and a session shorter than that build would never see a ready index."""
@@ -60,8 +74,8 @@ def _warmup(s) -> float:
         while time.time() - t0 < w.get("timeout", 900):
             r = c.call(w["tool"], w.get("args", {}), timeout=600)
             # a server may answer with a receipt "still working, call <tool> with {...}" and finish in the background
-            while not r.is_error and (m := re.search(r"Call (\S+) with (\{.*?\})", r.text or "")) and time.time() - t0 < w.get("timeout", 900):
-                r = c.call(m.group(1), {**json.loads(m.group(2)), **w.get("poll_args", {})}, timeout=600)
+            while not r.is_error and (nxt := _receipt_next(r)) and time.time() - t0 < w.get("timeout", 900):
+                r = c.call(nxt[0], {**nxt[1], **w.get("poll_args", {})}, timeout=600)
             if not r.is_error:
                 return time.time() - t0
             time.sleep(w.get("retry_s", 1))
@@ -100,7 +114,14 @@ def prepare(ts: dict, config_id: str, mask: str, log, results: Path | None = Non
         from .fetch import verify
         verify(sid, ts["version"])  # a release whose sha256 does not match is never started
         s = env.Server(sid, ts["version"], config_id)
+        if s.v.get("agent"):
+            from .fetch import fetch_agent
+            fetch_agent(sid, ts["version"])  # a plugin may also start the server: needed before the warm-up
         s.export_secrets()
+        if s.m.get("ws_drop"):
+            n = env.drop_from_workspace(s.ws, s.m["ws_drop"])
+            if n:
+                log(f"{sid} {ts['version']}: dropped from the workspace: {', '.join(s.m['ws_drop'])}")
         fixed = env.restore_mtimes(s.ws, Path(env.config_paths(config_id)[s.m.get("source", "xml")]))
         if fixed:
             log(f"{sid} {ts['version']}: restored mtime of {fixed} files")
@@ -122,6 +143,58 @@ def prepare(ts: dict, config_id: str, mask: str, log, results: Path | None = Non
         servers[sid] = s.mcp_entry()
         live.append(s)
     return servers, live, live[0].ws
+
+
+def agent_setup(live: list) -> dict:
+    """What the servers' READMEs ask to add to the agent, as session-scoped client flags: a plugin directory, rules
+    the README says to paste into CLAUDE.md (sent as an appended system prompt: the bench switches CLAUDE.md files
+    off), hooks (a settings file). Nothing is written to the user's own client configuration."""
+    from .fetch import fetch_agent
+    plugins, rules, hooks, out_skills = [], [], {}, False
+    for s in live:
+        spec = s.v.get("agent")
+        if not spec:
+            continue
+        fetch_agent(s.id, s.version)
+        for name, text in (spec.get("config") or {}).items():
+            p = Path(s.fmt(name))
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text(s.fmt(text), encoding="utf-8")
+        # files the README says to put into the project (skills, rule packs): copied into the workspace and excluded
+        # from git there, so resets keep them and the agent's diff does not show them
+        for src, rel in (spec.get("ws_files") or {}).items():
+            src, dest = Path(s.fmt(src)), s.ws / rel
+            if src.is_dir():
+                shutil.copytree(src, dest, dirs_exist_ok=True)
+            else:
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(src, dest)
+            excl = s.ws / ".git" / "info" / "exclude"
+            lines = excl.read_text(encoding="utf-8").splitlines() if excl.exists() else []
+            if f"/{rel}" not in lines:
+                excl.parent.mkdir(parents=True, exist_ok=True)
+                excl.write_text("\n".join(lines + [f"/{rel}"]) + "\n", encoding="utf-8")
+        if spec.get("skills"):
+            out_skills = True
+        if spec.get("plugin"):
+            plugins.append(s.fmt(spec["plugin"]))
+        if spec.get("rules"):
+            rules.append(Path(s.fmt(spec["rules"])).read_text(encoding="utf-8"))
+        for event, entries in (spec.get("hooks") or {}).items():
+            hooks.setdefault(event, []).extend(json.loads(s.fmt(json.dumps(entries, ensure_ascii=False))))
+    out: dict = {}
+    if out_skills:
+        out["skills"] = True
+    if plugins:
+        out["plugins"] = plugins
+    home = live[0].home if live else None
+    if rules:
+        (home / "agent-rules.md").write_text("\n\n".join(rules), encoding="utf-8")
+        out["rules_file"] = str(home / "agent-rules.md")
+    if hooks:
+        (home / "agent-settings.json").write_text(json.dumps({"hooks": hooks}, ensure_ascii=False, indent=1), encoding="utf-8")
+        out["settings_file"] = str(home / "agent-settings.json")
+    return out
 
 
 def run_suite(suite_path: Path, only_toolset: str | None = None, dry_run: bool = False, limit: int | None = None,
@@ -167,6 +240,9 @@ def run_suite(suite_path: Path, only_toolset: str | None = None, dry_run: bool =
             if dry_run:
                 continue
             servers, live, ws = prepare(ts, config_id, mask, log, results)
+            setup = agent_setup(live)
+            if setup:
+                log(f"agent setup from README: {', '.join(sorted(setup))}")
             keep = [x for s in live for x in s.m.get("ignore_in_ws", [])]
             src = Path(env.config_paths(config_id)[live[0].m.get("source", "xml") if live else "xml"])
             ib = None
@@ -176,6 +252,9 @@ def run_suite(suite_path: Path, only_toolset: str | None = None, dry_run: bool =
             down = 0  # sessions in a row left unscored because the server was not connected
             try:
                 for inst, rep, out in todo:
+                    # <work>/pause.flag holds the runner between sessions (another measurement needs a quiet machine)
+                    while (Path(mach["work"]) / "pause.flag").exists():
+                        time.sleep(30)
                     access = inst.get("access", "read")
                     builtins = tset["builtins"]["write" if access == "write" else "read"]
                     attempt = 0
@@ -183,7 +262,8 @@ def run_suite(suite_path: Path, only_toolset: str | None = None, dry_run: bool =
                         attempt += 1
                         t_from = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime())
                         meta = agent.run_session(inst["prompt"], model["model"], servers, builtins, ws, out,
-                                                 int(inst["budget"]["minutes"] * 60), tset.get("slash_commands", False))
+                                                 int(inst["budget"]["minutes"] * 60), tset.get("slash_commands", False),
+                                                 setup)
                         err = _stand_error(meta)
                         if not err:
                             break

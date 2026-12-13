@@ -57,8 +57,14 @@ def set_affinity(pid: int, mask_hex: str) -> None:
     h = k32.OpenProcess(PROCESS_SET_INFORMATION | PROCESS_QUERY_INFORMATION, False, pid)
     if not h:
         return
+    mask = int(mask_hex, 16)
+    # <work>/avoid-cpus.hex: logical CPUs another measurement on this machine has pinned; ours move off them
+    avoid = Path(machine()["work"]) / "avoid-cpus.hex"
+    if avoid.exists():
+        free = mask & ~int(avoid.read_text().strip() or "0", 16)
+        mask = free or int(machine()["affinity"]["heavy"], 16)
     try:
-        k32.SetProcessAffinityMask(h, ctypes.c_size_t(int(mask_hex, 16)))
+        k32.SetProcessAffinityMask(h, ctypes.c_size_t(mask))
     finally:
         k32.CloseHandle(h)
 
@@ -108,9 +114,25 @@ def workspace(config_id: str, slot: str, source: str = "xml", ignore: list[str] 
     return ws
 
 
+def drop_from_workspace(ws: Path, rel_paths: list[str]) -> int:
+    """Remove files from the workspace baseline in a commit of their own, so resets between sessions keep them out."""
+    present = [r for r in rel_paths if (ws / r).exists()]
+    if present:
+        _git(ws, "rm", "-q", "--", *present)
+        _git(ws, "commit", "-q", "-m", "bench: drop " + ", ".join(present))
+    return len(present)
+
+
 def reset(ws: Path, keep: list[str] = (), source: Path | None = None) -> None:
     touched = [x for x in _git(ws, "diff", "--name-only", "-z").split("\0") if x]
-    _git(ws, "reset", "-q", "--hard")  # also drops intent-to-add entries left by diff()
+    for attempt in range(5):  # an IDE behind the server (EDT) may still hold a file it has just saved
+        try:
+            _git(ws, "reset", "-q", "--hard")  # also drops intent-to-add entries left by diff()
+            break
+        except subprocess.CalledProcessError as e:
+            if attempt == 4:
+                raise RuntimeError(f"git reset in {ws} failed: {e.stderr.strip()[-500:]}") from e
+            time.sleep(3)
     _git(ws, "clean", "-q", "-fd", *[x for k in keep for x in ("-e", k)])
     if source:
         restore_mtimes(ws, source, touched)
@@ -162,11 +184,15 @@ class Server:
         self.ws = workspace(config_id, f"{server_id}-{version}", self.m.get("source", "xml"), self.m.get("ignore_in_ws", []))
         self.home = Path(mach["work"]) / "homes" / config_id / f"{server_id}-{version}"
         self.home.mkdir(parents=True, exist_ok=True)
+        # files a server's README asks to add to the agent (plugin, rules, hook), per version name
+        self.agent_dir = Path(mach["bin_cache"]) / f"{server_id}-v{version}-agent"
         self.daemon: subprocess.Popen | None = None
 
     def fmt(self, s: str) -> str:
         return (s.replace("{index_exe}", self.index_exe).replace("{exe}", self.exe).replace("{ws_fwd}", self.ws.as_posix()).replace("{ws}", str(self.ws))
-                 .replace("{home}", str(self.home)))
+                 .replace("{home_fwd}", self.home.as_posix()).replace("{home}", str(self.home))
+                 .replace("{agent_fwd}", self.agent_dir.as_posix()).replace("{agent}", str(self.agent_dir))
+                 .replace("{bench}", str(ROOT)))
 
     def index(self, mask: str) -> float | None:
         if not self.m.get("index"):
@@ -228,7 +254,7 @@ class Server:
                 time.sleep(1)
 
     def mcp_entry(self) -> dict:
-        m = self.m["mcp"]
+        m = self.v.get("mcp", self.m["mcp"])
         if "url" in m:
             return {"url": m["url"]}
         return {"command": [self.fmt(x) for x in m["command"]], "cwd": self.fmt(m.get("cwd", "")) or None,

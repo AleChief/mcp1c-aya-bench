@@ -5,6 +5,9 @@ capabilities: [read]
 versions:
   "1.24.7": {date: 2026-11-25, url: "https://github.com/feenlace/mcp-1c/releases/download/v1.24.7/mcp-1c-windows-amd64.exe",
              sha256: 327498e1ed5f658e2871ea2dc9093881fbd3bd39d1c9ad13f15bba3f1eb1e1c7, exe: mcp-1c-windows-amd64.exe}
+  # 1.24.7 with live tools: its own extension (0.4.10) installed into the bench base with this build's --install
+  "1.24.7+live": {date: 2026-11-25, label: "1.24.7 + база", same_build_as: "1.24.7",
+                 env: {MCP_1C_BASE_URL: "http://127.0.0.1/bp30bench/hs/mcp-1c", MCP_1C_USER: "АбрамовГС (директор)"}}
   # no release on 12.12: main with accepted changes not yet released; tables show it as "1.25.1+"
   "1.25.1+99e2266": {date: 2026-12-12, label: "1.25.1+", exe: mcp-1c-windows-amd64.exe,
                      sha256: 78d6717da0bbc5e7ee1eda5c9dcba580e59a450c7c943c7c021e0f048fba799d,
@@ -15,6 +18,32 @@ versions:
   # installs (--install); the demo user has no password. 127.0.0.1, not localhost: the site has no IPv6 binding
   "1.25.1+99e2266+live": {date: 2026-12-12, label: "1.25.1+ + база", same_build_as: "1.25.1+99e2266",
                           env: {MCP_1C_BASE_URL: "http://127.0.0.1/bp30bench/hs/mcp-1c", MCP_1C_USER: "АбрамовГС (директор)"}}
+  # stand's own help: the README gives the agent no rules, so these are written for the bench (agent-rules.md: which
+  # tool for what, nothing about the tasks); tables mark them "+ правила"
+  "1.24.7+live+rules": {date: 2026-11-25, label: "1.24.7 + база + правила", same_build_as: "1.24.7",
+                       env: {MCP_1C_BASE_URL: "http://127.0.0.1/bp30bench/hs/mcp-1c", MCP_1C_USER: "АбрамовГС (директор)"},
+                       agent: {rules: "{bench}\\servers\\feenlace\\agent-rules.md"}}
+  "1.25.1+99e2266+live+rules": {date: 2026-12-12, label: "1.25.1+ + база + правила", same_build_as: "1.25.1+99e2266",
+                       env: {MCP_1C_BASE_URL: "http://127.0.0.1/bp30bench/hs/mcp-1c", MCP_1C_USER: "АбрамовГС (директор)"},
+                       agent: {rules: "{bench}\\servers\\feenlace\\agent-rules.md"}}
+  # stand's own help 2: every start re-reads the whole dump before the index opens (26 s on an idle machine for BP,
+  # 60-120 s under load), and the bench starts a server per session; mcp_wait_ready.py repeats a refused call until the
+  # index is open, the wait counts in the session time. Tables mark them "+ ожидание индекса"
+  "1.24.7+live+wait": {date: 2026-11-25, label: "1.24.7 + база + ожидание индекса", same_build_as: "1.24.7",
+                      env: {MCP_1C_BASE_URL: "http://127.0.0.1/bp30bench/hs/mcp-1c", MCP_1C_USER: "АбрамовГС (директор)"},
+                      mcp: {command: ["python", "{bench}\\tools\\mcp_wait_ready.py", "{exe}", "--dump", "{ws}", "--cache-dir", "{home}", "--quiet"]}}
+  "1.25.1+99e2266+live+wait": {date: 2026-12-12, label: "1.25.1+ + база + ожидание индекса", same_build_as: "1.25.1+99e2266",
+                      env: {MCP_1C_BASE_URL: "http://127.0.0.1/bp30bench/hs/mcp-1c", MCP_1C_USER: "АбрамовГС (директор)"},
+                      mcp: {command: ["python", "{bench}\\tools\\mcp_wait_ready.py", "{exe}", "--dump", "{ws}", "--cache-dir", "{home}", "--quiet"]}}
+  "1.24.7+live+rules+wait": {date: 2026-11-25, label: "1.24.7 + база + правила + ожидание индекса", same_build_as: "1.24.7",
+                      env: {MCP_1C_BASE_URL: "http://127.0.0.1/bp30bench/hs/mcp-1c", MCP_1C_USER: "АбрамовГС (директор)"},
+                      agent: {rules: "{bench}\\servers\\feenlace\\agent-rules.md"},
+                      mcp: {command: ["python", "{bench}\\tools\\mcp_wait_ready.py", "{exe}", "--dump", "{ws}", "--cache-dir", "{home}", "--quiet"]}}
+  "1.25.1+99e2266+live+rules+wait": {date: 2026-12-12, label: "1.25.1+ + база + правила + ожидание индекса",
+                      same_build_as: "1.25.1+99e2266",
+                      env: {MCP_1C_BASE_URL: "http://127.0.0.1/bp30bench/hs/mcp-1c", MCP_1C_USER: "АбрамовГС (директор)"},
+                      agent: {rules: "{bench}\\servers\\feenlace\\agent-rules.md"},
+                      mcp: {command: ["python", "{bench}\\tools\\mcp_wait_ready.py", "{exe}", "--dump", "{ws}", "--cache-dir", "{home}", "--quiet"]}}
 index: ["{exe}", "--dump", "{ws}", "--cache-dir", "{home}", "--build-index"]
 # --build-index leaves a generation the server re-checks and may rebuild on first start: wait for a ready search once
 warmup: {tool: search_code, args: {query: "Процедура"}}

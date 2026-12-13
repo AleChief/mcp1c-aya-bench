@@ -41,7 +41,17 @@ def norm_md_ref(s: str) -> str:
 
 
 def norm_path(s: str) -> str:
-    return s.strip().replace("\\", "/").lstrip("./").lower()
+    """Lower-case path relative to the dump root; an EDT project path is mapped to the Designer XML layout
+    (src/Documents/D/Forms/F/Module.bsl -> documents/d/forms/f/ext/form/module.bsl)."""
+    p = s.strip().replace("\\", "/").lstrip("./").lower()
+    if p.startswith("src/"):
+        p = p[4:]
+    parts = p.split("/")
+    if p.endswith(".bsl") and "ext" not in parts[:-1] and len(parts) >= 3:
+        form = parts[-1] == "module.bsl" and parts[-3] in ("forms", "commonforms")
+        parts[-1:] = ["ext", "form", "module.bsl"] if form else ["ext", parts[-1]]
+        p = "/".join(parts)
+    return p
 
 
 def _key(x, key, normalize: str | None):
@@ -73,6 +83,16 @@ def check_set(answer_obj: dict | None, truth: list, spec: dict) -> dict:
             "missing": sorted(exp - got)[:50], "extra": sorted(got - exp)[:50], "n_truth": len(exp), "n_got": len(got)}
 
 
+def xml_to_edt(rel: str) -> str:
+    """Path of a module in a Configurator XML dump -> the same module in a 1C:EDT project:
+    CommonModules/X/Ext/Module.bsl -> src/CommonModules/X/Module.bsl,
+    Documents/X/Forms/F/Ext/Form/Module.bsl -> src/Documents/X/Forms/F/Module.bsl."""
+    parts = [p for p in rel.replace("\\", "/").split("/") if p != "Ext"]
+    if len(parts) >= 2 and parts[-2] == "Form" and parts[-1] == "Module.bsl":
+        del parts[-2]
+    return "/".join(["src", *parts])
+
+
 def check_query_result(instance: dict, ws, ib) -> dict:
     """Block 3: read the query back from the edited module, run it, compare with the reference result."""
     from pathlib import Path
@@ -83,6 +103,8 @@ def check_query_result(instance: dict, ws, ib) -> dict:
 
     item = instance["item"]
     path = Path(ws) / item["file"]
+    if not path.exists() and (Path(ws) / "src").is_dir():
+        path = Path(ws) / xml_to_edt(item["file"])
     if not path.exists():
         return {"passed": False, "reason": "module missing"}
     queries.bsl.read_module.cache_clear()

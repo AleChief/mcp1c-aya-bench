@@ -40,17 +40,26 @@ def mcp_config(servers: dict[str, dict], path: Path) -> Path:
 
 
 def claude_command(model: str, mcp_path: Path, builtins: list[str], server_aliases: list[str],
-                   slash_commands: bool = False) -> list[str]:
+                   slash_commands: bool = False, setup: dict | None = None) -> list[str]:
     exe = shutil.which("claude")
     if not exe:
         raise SystemExit("claude not found in PATH: install Claude Code CLI")
     # ToolSearch is on by default for users: Claude Code defers MCP tools behind it, so it stays in every toolset
+    setup = setup or {}
+    if setup.get("plugins") or setup.get("skills"):
+        # a plugin brings skills: they need the Skill tool, and slash commands stay on or no skill is loaded
+        builtins, slash_commands = [*builtins, "Skill"], True
     builtins = list(dict.fromkeys([*builtins, "ToolSearch"]))
+    extra = [x for p in setup.get("plugins", []) for x in ("--plugin-dir", p)]
+    if setup.get("rules_file"):
+        extra += ["--append-system-prompt-file", setup["rules_file"]]
+    if setup.get("settings_file"):
+        extra += ["--settings", setup["settings_file"]]
     allowed = builtins + [f"mcp__{a}" for a in server_aliases]
     disallowed = [t for t in BUILTIN_ALL if t not in builtins]
     # --disable-slash-commands also switches off skills: only the skills toolset runs without it
     cmd = [exe, "-p", "--setting-sources", "project", *([] if slash_commands else ["--disable-slash-commands"]),
-           "--model", model,
+           *extra, "--model", model,
            "--mcp-config", str(mcp_path), "--strict-mcp-config",
            "--allowedTools", ",".join(allowed), "--disallowedTools", ",".join(disallowed),
            "--permission-mode", "acceptEdits",
@@ -132,11 +141,11 @@ def parse_transcript(lines: list[str]) -> dict:
 
 
 def run_session(prompt: str, model: str, servers: dict[str, dict], builtins: list[str], workdir: Path, out: Path,
-                timeout_s: int, slash_commands: bool = False) -> dict:
+                timeout_s: int, slash_commands: bool = False, setup: dict | None = None) -> dict:
     """Run one session in `workdir` (the agent's cwd, e.g. a fresh copy of the dump); save artefacts to `out`."""
     out.mkdir(parents=True, exist_ok=True)
     (out / "prompt.txt").write_text(prompt, encoding="utf-8")
-    cmd = claude_command(model, mcp_config(servers, out / "mcp.json"), builtins, list(servers), slash_commands)
+    cmd = claude_command(model, mcp_config(servers, out / "mcp.json"), builtins, list(servers), slash_commands, setup)
     started, timed_out = time.time(), False
     try:
         proc = subprocess.run(cmd, input=prompt.encode("utf-8"), capture_output=True, env=subscription_env(),
@@ -149,6 +158,6 @@ def run_session(prompt: str, model: str, servers: dict[str, dict], builtins: lis
     if stderr:
         (out / "stderr.txt").write_text(stderr.decode("utf-8", "replace"), encoding="utf-8")
     meta = {"model": model, "exit_code": rc, "timed_out": timed_out, "wall_s": round(time.time() - started, 1),
-            **parse_transcript(text.splitlines())}
+            "readme_setup": sorted(setup or {}), **parse_transcript(text.splitlines())}
     (out / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
     return meta
