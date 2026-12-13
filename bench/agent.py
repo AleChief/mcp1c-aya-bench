@@ -69,6 +69,8 @@ def subscription_env() -> dict:
     # with --mcp-config, -p waits for still-pending servers up to this startup timeout (default 30 s) before the first
     # turn; a Python server's cold start under two parallel runners came close to that and some sessions began without it
     env["MCP_TIMEOUT"] = "60000"
+    # the client must not update itself in the middle of a series: its version is part of what is measured
+    env["DISABLE_AUTOUPDATER"] = "1"
     return env
 
 
@@ -79,6 +81,7 @@ def parse_transcript(lines: list[str]) -> dict:
     answers: list[str] = []
     models: Counter = Counter()
     not_connected: list[str] = []
+    client_version = None
     for line in lines:
         try:
             ev = json.loads(line)
@@ -86,6 +89,7 @@ def parse_transcript(lines: list[str]) -> dict:
             continue
         msg = ev.get("message") or {}
         if ev.get("type") == "system" and ev.get("subtype") == "init":
+            client_version = ev.get("claude_code_version")
             not_connected = [f'{m.get("name")}: {m.get("status")}' for m in ev.get("mcp_servers") or []
                              if m.get("status") != "connected"]
         if ev.get("type") == "assistant":
@@ -110,6 +114,7 @@ def parse_transcript(lines: list[str]) -> dict:
         "api_error": result.get("api_error") or (result.get("terminal_reason") == "api_error" or None),
         # MCP servers that were not connected when the session began ("failed", "pending"): the agent worked without them
         "mcp_not_connected": not_connected or None,
+        "client_version": client_version,
         "answer": "\n\n".join(answers),  # more than one result: a later turn must not hide the answer
         "num_turns": result.get("num_turns"),
         "duration_ms": result.get("duration_ms"),

@@ -22,7 +22,8 @@ def transcript(*events: dict) -> list[str]:
     return [json.dumps(e, ensure_ascii=False) for e in events]
 
 
-INIT_OK = {"type": "system", "subtype": "init", "mcp_servers": [{"name": "srv", "status": "connected"}]}
+INIT_OK = {"type": "system", "subtype": "init", "claude_code_version": "9.9.9",
+           "mcp_servers": [{"name": "srv", "status": "connected"}]}
 ANSWER = {"type": "result", "result": "ok", "usage": {"output_tokens": 10}}
 
 
@@ -33,6 +34,7 @@ class TranscriptTest(unittest.TestCase):
         self.assertIsNone(m["api_error"])
         self.assertIsNone(m["mcp_not_connected"])
         self.assertIsNone(run._stand_error(m))
+        self.assertEqual(m["client_version"], "9.9.9")
 
     def test_server_not_connected(self):
         init = {"type": "system", "subtype": "init",
