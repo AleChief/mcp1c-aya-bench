@@ -1,5 +1,0 @@
-id: crm-3.1.38.5
-name: "1С:CRM"
-version: 3.1.38.5
-language: ru
-sources: {xml: "{machine.configs.crm-3.1.38.5.xml}"}
