@@ -1,15 +1,22 @@
 # Local paths. Copy to machine.yaml (not committed) and edit.
 bin_cache: C:/bench/bin            # downloaded server releases: <server>-<version>/
-work: C:/bench/work                # indexes, caches, copies of dumps
-results: ./results
-rg: rg                              # ripgrep executable
+work: C:/bench/work                # indexes, caches, frozen task sets
+workspaces: C:/bench/ws            # one git copy of the dump per server version; the agent's cwd: keep it outside
+                                   # any folder with CLAUDE.md and exclude it from antivirus scanning
+results: ./results                 # not committed: session logs carry code of the configuration
+rg: rg                             # ripgrep executable
+# CPU masks (hex): heavy = indexing and builds, timing = servers during agent sessions (python -m bench run --mask overrides)
+affinity: {heavy: "FF000", timing: "55"}
+# optional: a file with private names (one per line) for tools/leak_check.py; keep it outside the repository
+# private_names: C:/path/to/private-names.txt
 configs:
   bp-3.0.210.11:
     xml: C:/dumps/bp30-xml          # Configurator XML dump (DumpConfigToFiles)
     edt: C:/dumps/bp30-edt          # EDT project (folder with src/Configuration/Configuration.mdo)
+    infobase: C:/dumps/bp30-demo    # file infobase with the demo data of the same release (query block scoring)
   crm-3.1.38.5:
     xml: C:/dumps/crm_full
-# Python with pywin32 for the COM worker (blocks 2, 3, 5)
+# Python with pywin32 for the COM worker (query block)
 python_com: C:/path/to/python.exe
 # 1C platform bin directories by version (comcntr.dll for the COM worker, 1cv8.exe for loading)
 platforms:

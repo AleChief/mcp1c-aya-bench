@@ -14,7 +14,7 @@
 <!-- Какие варианты рассматривали и почему не выбрали. Можно «не рассматривали». -->
 
 ## Чем проверено
-<!-- Команды: python tools/leak_check.py --diff origin/main, bench doctor / freeze / run на какой конфигурации. -->
+<!-- Команды: python -m unittest discover -s tests, python tools/leak_check.py --diff origin/main, bench doctor / freeze / run на какой конфигурации. -->
 
 ---
 

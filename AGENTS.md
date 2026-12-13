@@ -25,6 +25,8 @@ infobase. See README.md for the method, CONTRIBUTING.md for the workflow.
 
 ## Checks
 
+- `python -m unittest discover -s tests`: transcript parsing, answer checks, manifests and leak rules; needs neither 1C,
+  nor a model, nor `machine.yaml`. CI runs it on every PR. A new check type or a new manifest key gets a test here.
 - `python tools/leak_check.py --diff origin/main` before every pull request (CI runs the generic rules on every PR).
 - A change to a generator or a check: freeze the affected tasks on a dump (`python -m bench freeze`) and look at the
   instances; a change to the runner: one session with `python -m bench run <suite> --limit 1`.

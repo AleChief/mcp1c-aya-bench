@@ -1,7 +1,7 @@
 machine.yaml
-results/**/raw/
-results/**/transcripts/
-frozen/**/truth/
+# session logs, answers and scores: they carry code of the 1C configuration, which is not ours to publish
+results/
+frozen/
 __pycache__/
 *.pyc
 .venv/
