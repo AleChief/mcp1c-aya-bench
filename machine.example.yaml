@@ -14,8 +14,6 @@ configs:
     xml: C:/dumps/bp30-xml          # Configurator XML dump (DumpConfigToFiles)
     edt: C:/dumps/bp30-edt          # EDT project (folder with src/Configuration/Configuration.mdo)
     infobase: C:/dumps/bp30-demo    # file infobase with the demo data of the same release (query block scoring)
-  crm-3.1.38.5:
-    xml: C:/dumps/crm_full
 # Python with pywin32 for the COM worker (query block)
 python_com: C:/path/to/python.exe
 # 1C platform bin directories by version (comcntr.dll for the COM worker, 1cv8.exe for loading)
