@@ -114,6 +114,10 @@ def prepare(ts: dict, config_id: str, mask: str, log, results: Path | None = Non
             if results is not None:
                 (results / f"index-{sid}-{ts['version']}.json").write_text(json.dumps(info), encoding="utf-8")
             log(f"{sid} {ts['version']}: index {secs:.0f} s, {size / 2**20:.0f} MiB")
+        elif s.warmup_spec():
+            # the bench stops a server's daemon after each series, and its analyzer goes cold with it: warm up again,
+            # or the first sessions of the next slot meet a cold provider ("search provider failed")
+            log(f"{sid} {ts['version']}: warm-up {_warmup(s):.0f} s")
         s.start_daemon(mask)
         servers[sid] = s.mcp_entry()
         live.append(s)
