@@ -66,6 +66,9 @@ def subscription_env() -> dict:
     env = {k: v for k, v in os.environ.items() if not k.startswith("ANTHROPIC_")}
     env["CLAUDE_CODE_DISABLE_BACKGROUND_TASKS"] = "1"
     env["CLAUDE_CODE_DISABLE_CLAUDE_MDS"] = "1"
+    # with --mcp-config, -p waits for still-pending servers up to this startup timeout (default 30 s) before the first
+    # turn; a Python server's cold start under two parallel runners came close to that and some sessions began without it
+    env["MCP_TIMEOUT"] = "60000"
     return env
 
 
@@ -75,12 +78,16 @@ def parse_transcript(lines: list[str]) -> dict:
     result: dict = {}
     answers: list[str] = []
     models: Counter = Counter()
+    not_connected: list[str] = []
     for line in lines:
         try:
             ev = json.loads(line)
         except ValueError:
             continue
         msg = ev.get("message") or {}
+        if ev.get("type") == "system" and ev.get("subtype") == "init":
+            not_connected = [f'{m.get("name")}: {m.get("status")}' for m in ev.get("mcp_servers") or []
+                             if m.get("status") != "connected"]
         if ev.get("type") == "assistant":
             models[msg.get("model") or "?"] += 1
             for block in msg.get("content") or []:
@@ -101,6 +108,8 @@ def parse_transcript(lines: list[str]) -> dict:
         "is_error": result.get("is_error"),
         # set when the session ended on a failed API call (no network, overload, limit): not an answer to score
         "api_error": result.get("api_error") or (result.get("terminal_reason") == "api_error" or None),
+        # MCP servers that were not connected when the session began ("failed", "pending"): the agent worked without them
+        "mcp_not_connected": not_connected or None,
         "answer": "\n\n".join(answers),  # more than one result: a later turn must not hide the answer
         "num_turns": result.get("num_turns"),
         "duration_ms": result.get("duration_ms"),
