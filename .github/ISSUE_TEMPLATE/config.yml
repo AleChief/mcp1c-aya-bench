@@ -3,3 +3,6 @@ contact_links:
   - name: Уязвимость
     url: https://github.com/AleChief/mcp1c-aya-bench/security/advisories/new
     about: Не публикуйте уязвимость в issue — сообщите закрыто, её увидит только автор
+  - name: Обсуждение на Инфостарте
+    url: https://infostart.ru/1c/articles/2875527/
+    about: Вопросы и отзывы о статье и замере
