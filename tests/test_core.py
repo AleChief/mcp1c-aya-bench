@@ -1,0 +1,159 @@
+"""Checks that need neither 1C nor a model: transcript parsing, answer scoring, manifests, leak rules.
+
+    python -m unittest discover -s tests
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "tools"))
+
+from bench import agent, check, env, run  # noqa: E402
+import leak_check  # noqa: E402
+
+
+def transcript(*events: dict) -> list[str]:
+    return [json.dumps(e, ensure_ascii=False) for e in events]
+
+
+INIT_OK = {"type": "system", "subtype": "init", "mcp_servers": [{"name": "srv", "status": "connected"}]}
+ANSWER = {"type": "result", "result": "ok", "usage": {"output_tokens": 10}}
+
+
+class TranscriptTest(unittest.TestCase):
+    def test_normal_session(self):
+        m = agent.parse_transcript(transcript(INIT_OK, ANSWER))
+        self.assertTrue(m["finished"])
+        self.assertIsNone(m["api_error"])
+        self.assertIsNone(m["mcp_not_connected"])
+        self.assertIsNone(run._stand_error(m))
+
+    def test_server_not_connected(self):
+        init = {"type": "system", "subtype": "init",
+                "mcp_servers": [{"name": "a", "status": "connected"}, {"name": "b", "status": "failed"},
+                                {"name": "c", "status": "pending"}]}
+        m = agent.parse_transcript(transcript(init, ANSWER))
+        self.assertEqual(m["mcp_not_connected"], ["b: failed", "c: pending"])
+        what, detail, waits = run._stand_error(m)
+        self.assertTrue(what.startswith("MCP"))
+        self.assertEqual(waits, run.MCP_RETRY_WAITS)
+
+    def test_api_error(self):
+        m = agent.parse_transcript(transcript(INIT_OK, {"type": "result", "terminal_reason": "api_error"}))
+        self.assertTrue(m["api_error"])
+        self.assertEqual(run._stand_error(m)[0], "API error")
+
+    def test_api_error_wins_over_server(self):
+        self.assertEqual(run._stand_error({"api_error": "x", "mcp_not_connected": ["a: failed"]})[0], "API error")
+
+    def test_every_answer_is_kept(self):
+        m = agent.parse_transcript(transcript(INIT_OK, {"type": "result", "result": "first"},
+                                              {"type": "result", "result": "second"}))
+        self.assertIn("first", m["answer"])
+        self.assertIn("second", m["answer"])
+
+    def test_tool_calls_and_errors(self):
+        use = {"type": "assistant", "message": {"model": "m", "content": [
+            {"type": "tool_use", "id": "1", "name": "Grep", "input": {"pattern": "x"}},
+            {"type": "tool_use", "id": "2", "name": "Grep", "input": {"pattern": "x"}}]}}
+        res = {"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "1", "is_error": True}]}}
+        m = agent.parse_transcript(transcript(INIT_OK, use, res, ANSWER))
+        self.assertEqual(m["tool_calls"], 2)
+        self.assertEqual(m["tool_errors"], 1)
+        self.assertEqual(m["max_identical_calls"], 2)
+
+
+class CheckTest(unittest.TestCase):
+    SPEC = {"type": "set", "field": "callers", "key": ["file", "procedure"], "pass": {"recall": 0.9, "precision": 0.9}}
+    TRUTH = [{"file": "CommonModules/М/Ext/Module.bsl", "procedure": "А"},
+             {"file": "CommonModules/М/Ext/Module.bsl", "procedure": "Б"}]
+
+    def answer(self, items) -> str:
+        return "Искал так.\n```json\n" + json.dumps({"callers": items}, ensure_ascii=False) + "\n```"
+
+    def test_exact_answer_passes(self):
+        sc = check.score({"check": self.SPEC, "truth": self.TRUTH}, self.answer(self.TRUTH))
+        self.assertTrue(sc["passed"])
+        self.assertEqual((sc["recall"], sc["precision"]), (1.0, 1.0))
+
+    def test_paths_and_case_are_normalized(self):
+        got = [{"file": ".\\commonmodules\\М\\Ext\\Module.bsl", "procedure": "а"},
+               {"file": "CommonModules/М/Ext/Module.bsl", "procedure": "Б "}]
+        self.assertTrue(check.score({"check": self.SPEC, "truth": self.TRUTH}, self.answer(got))["passed"])
+
+    def test_missing_item_fails(self):
+        sc = check.score({"check": self.SPEC, "truth": self.TRUTH}, self.answer(self.TRUTH[:1]))
+        self.assertFalse(sc["passed"])
+        self.assertEqual(sc["recall"], 0.5)
+
+    def test_last_json_block_counts(self):
+        text = self.answer([]) + "\nИсправляю:\n" + self.answer(self.TRUTH)
+        self.assertTrue(check.score({"check": self.SPEC, "truth": self.TRUTH}, text)["passed"])
+
+    def test_answer_without_json_is_not_parsed(self):
+        sc = check.score({"check": self.SPEC, "truth": self.TRUTH}, "не нашёл")
+        self.assertFalse(sc["passed"])
+        self.assertFalse(sc["parsed"])
+
+
+class ManifestTest(unittest.TestCase):
+    def test_suites_point_to_existing_toolsets_and_versions(self):
+        for path in sorted((ROOT / "suites").glob("*.yaml")):
+            suite = env.load_yaml(path)
+            for ts in run.expand_suite(suite):
+                with self.subTest(suite=path.name, slot=run.slot_name(ts)):
+                    tset = env.manifest("toolsets", ts["toolset"])
+                    self.assertTrue(tset, f"toolsets/{ts['toolset']}.yaml")
+                    for sid in tset.get("servers") or []:
+                        self.assertIn(ts["version"], env.manifest("servers", sid)["versions"])
+                    if tset.get("skillset"):
+                        self.assertTrue(env.manifest("skillsets", ts["version"]))
+
+    def test_released_servers_are_pinned(self):
+        for path in sorted((ROOT / "servers").glob("*/server.yaml")):
+            for ver, v in env.load_yaml(path)["versions"].items():
+                with self.subTest(server=path.parent.name, version=ver):
+                    if v.get("url"):
+                        self.assertRegex(v.get("sha256", ""), r"^[0-9a-f]{64}$")
+                    if v.get("git"):
+                        self.assertRegex(v["git"].get("commit", ""), r"^[0-9a-f]{40}$")
+
+    def test_tasks_have_prompt_truth_check_budget(self):
+        for path in sorted((ROOT / "tasks").glob("*/*/task.yaml")):
+            t = env.load_yaml(path)
+            with self.subTest(task=t.get("id")):
+                for key in ("id", "block", "prompt", "check", "budget"):
+                    self.assertIn(key, t)
+
+
+class LeakRulesTest(unittest.TestCase):
+    # samples are assembled at run time, so that the leak check of this file itself stays clean
+    DRIVE_PATH = "D" + ":/work/bench/"
+    MAIL = "someone" + "@" + "example.ru"
+
+    def hits(self, line: str) -> list[str]:
+        return leak_check.scan_text("f", line, ["частное имя"])
+
+    def test_local_path_is_found(self):
+        self.assertTrue(self.hits("cache: " + self.DRIVE_PATH))
+
+    def test_placeholders_pass(self):
+        self.assertFalse(self.hits("bin_cache: C:/bench/bin  xml: C:/dumps/bp  python_com: C:/path/to/python.exe"))
+
+    def test_noreply_passes_and_mail_is_found(self):
+        self.assertFalse(self.hits("1+someone@users.noreply.github.com"))
+        self.assertTrue(self.hits(self.MAIL))
+
+    def test_private_name_is_reported_by_number(self):
+        hits = self.hits("автор: Частное Имя")
+        self.assertEqual(hits, ["f:1: private-name #1"])
+
+
+if __name__ == "__main__":
+    unittest.main()

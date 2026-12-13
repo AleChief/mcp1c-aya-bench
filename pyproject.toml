@@ -6,4 +6,4 @@ requires-python = ">=3.11"
 dependencies = ["pyyaml>=6"]
 
 [project.scripts]
-bench = "bench.cli:main"
+bench = "bench.__main__:main"
