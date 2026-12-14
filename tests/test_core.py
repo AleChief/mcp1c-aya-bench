@@ -218,7 +218,7 @@ class EnglishConfigTest(unittest.TestCase):
 
 
 class SearchGuardTest(unittest.TestCase):
-    CWD = "C:/ws/erp"
+    CWD = str(ROOT / "tests" / "ws")
 
     def decide(self, tool, **args):
         return search_guard.decide({"tool_name": tool, "tool_input": args, "cwd": self.CWD}, "feenlace")
@@ -229,9 +229,9 @@ class SearchGuardTest(unittest.TestCase):
         self.assertIsNotNone(self.decide("Bash", command="rg -n Posting Documents"))
 
     def test_reading_a_file_and_other_commands_pass(self):
-        self.assertIsNone(self.decide("Read", file_path="C:/ws/erp/CommonModules/X/Ext/Module.bsl"))
+        self.assertIsNone(self.decide("Read", file_path=str(Path(self.CWD, "CommonModules", "X", "Ext", "Module.bsl"))))
         self.assertIsNone(self.decide("Bash", command="git status"))
-        self.assertIsNone(self.decide("Grep", pattern="x", path="C:/elsewhere"))
+        self.assertIsNone(self.decide("Grep", pattern="x", path=str(ROOT / "docs")))
 
 
 class LeakRulesTest(unittest.TestCase):
