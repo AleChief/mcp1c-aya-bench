@@ -34,11 +34,13 @@
 
 ## Как прислать правку
 
-1. Форк, ветка от свежей `main`, одна задача в одной ветке.
+1. Форк, ветка от свежей `develop`, одна задача в одной ветке. `main` — последний выпуск, им пользуются;
+   изменения копятся в `develop` и попадают в `main` с новым выпуском.
 2. Меняйте только то, что относится к задаче.
-3. Проверьте: `python -m unittest discover -s tests`, `python tools/leak_check.py --diff origin/main` и прогон затронутой
+3. Проверьте: `python -m unittest discover -s tests`, `python tools/leak_check.py --diff origin/develop` и прогон затронутой
    части (`bench freeze`, `bench run --limit`). Как запустить серию у себя — [REPRODUCE.md](REPRODUCE.md).
-4. Pull request в `main` по шаблону: что было не так, что сделано, почему так, риски, что отвергнуто, чем проверено.
+4. Pull request в `develop` по шаблону: что было не так, что сделано, почему так, риски, что отвергнуто, чем проверено.
+5. Строка в [docs/DECISIONS.md](docs/DECISIONS.md): дата, что добавлено или изменено, почему.
 
 ## Что не принимается
 
