@@ -16,6 +16,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 
 from bench import agent, check, env, report, run  # noqa: E402
 import leak_check  # noqa: E402
+import search_guard  # noqa: E402
 
 
 def transcript(*events: dict) -> list[str]:
@@ -214,6 +215,23 @@ class EnglishConfigTest(unittest.TestCase):
             found = bsl.pick_definitions(Path(tmp), count=1, seed=1)
         self.assertEqual(found, [{"name": "calculatediscount", "file": "CommonModules/PricingServer/Ext/Module.bsl",
                                   "procedure": "CalculateDiscount"}])
+
+
+class SearchGuardTest(unittest.TestCase):
+    CWD = "C:/ws/erp"
+
+    def decide(self, tool, **args):
+        return search_guard.decide({"tool_name": tool, "tool_input": args, "cwd": self.CWD}, "feenlace")
+
+    def test_search_in_the_workspace_is_sent_to_the_server(self):
+        self.assertIn("search_code", self.decide("Grep", pattern="Posting"))
+        self.assertIsNotNone(self.decide("Glob", pattern="**/*.bsl", path="CommonModules"))
+        self.assertIsNotNone(self.decide("Bash", command="rg -n Posting Documents"))
+
+    def test_reading_a_file_and_other_commands_pass(self):
+        self.assertIsNone(self.decide("Read", file_path="C:/ws/erp/CommonModules/X/Ext/Module.bsl"))
+        self.assertIsNone(self.decide("Bash", command="git status"))
+        self.assertIsNone(self.decide("Grep", pattern="x", path="C:/elsewhere"))
 
 
 class LeakRulesTest(unittest.TestCase):

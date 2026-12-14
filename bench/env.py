@@ -203,7 +203,7 @@ class Server:
         return (s.replace("{index_exe}", self.index_exe).replace("{exe}", self.exe).replace("{ws_fwd}", self.ws.as_posix()).replace("{ws}", str(self.ws))
                  .replace("{home_fwd}", self.home.as_posix()).replace("{home}", str(self.home))
                  .replace("{agent_fwd}", self.agent_dir.as_posix()).replace("{agent}", str(self.agent_dir))
-                 .replace("{bench}", str(ROOT)))
+                 .replace("{bench_fwd}", ROOT.as_posix()).replace("{bench}", str(ROOT)))
 
     def index(self, mask: str) -> float | None:
         if not self.m.get("index"):
