@@ -24,6 +24,18 @@ versions:
                       hooks: {PreToolUse: [{matcher: "Read|Grep|Glob|Bash|PowerShell",
                                              hooks: [{type: command, command: "{agent_fwd}/guard/code-index-guard.exe", timeout: 10}]}],
                               SessionStart: [{hooks: [{type: command, command: "{agent_fwd}/guard/code-index-guard.exe --list-roots", timeout: 10}]}]}}}
+  # the bench's proposals on top of the README setup: a task-to-tool rules block (agent-rules-plus.md) and the same route
+  # as MCP instructions at connection (tools/mcp_instructions.py; the server sends none); tables mark it "+ маршрут"
+  "1.19.15+readme+plus": {date: 2026-12-10, label: "1.19.15 + гард + маршрут", same_build_as: "1.19.15",
+              agent: {files: [{url: "https://github.com/Regsorm/code-index-mcp/releases/download/v1.19.15/code-index-guard-windows-x64.zip",
+                                sha256: 83325e21ce4c103a538f439e8024e4b1a2858503a36397afca341ad3a70d8c7f, extract: guard}],
+                      config: {"{agent}\\guard\\code-index-guard.toml": "daemon_toml = \"{home_fwd}/daemon.toml\"\n"},
+                      hooks: {PreToolUse: [{matcher: "Read|Grep|Glob|Bash|PowerShell",
+                                             hooks: [{type: command, command: "{agent_fwd}/guard/code-index-guard.exe", timeout: 10}]}],
+                              SessionStart: [{hooks: [{type: command, command: "{agent_fwd}/guard/code-index-guard.exe --list-roots", timeout: 10}]}]},
+                      rules: "{bench}\\servers\\regsorm\\agent-rules-plus.md"},
+              mcp: {command: [python, "{bench}\\tools\\mcp_instructions.py", "{bench}\\servers\\regsorm\\instructions-plus.md",
+                              "{exe}", serve, --path, "{ws}"], env: {CODE_INDEX_HOME: "{home}"}}}
 # index lives in {ws}/.code-index; the daemon (one per CODE_INDEX_HOME) serves `serve` sessions
 index: ["{exe}", "index", "{ws}", "--force"]
 daemon:
