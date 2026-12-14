@@ -2,7 +2,7 @@ name: leak-check
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, develop]
 jobs:
   leak-check:
     runs-on: ubuntu-latest
