@@ -20,6 +20,12 @@ versions:
                            build: [go, build, -ldflags, "-s -w -X main.version=dev-99e22667", -o, ../mcp-1c-windows-amd64.exe, ./cmd/mcp-1c/]}}
   "1.25.1+99e2266+hook": {date: 2026-12-12, label: "1.25.1+ + хук стенда", same_build_as: "1.25.1+99e2266",
                          agent: {hooks: {PreToolUse: [{matcher: "Grep|Glob|Bash|PowerShell", hooks: [{type: command, command: "python {bench_fwd}/tools/search_guard.py feenlace", timeout: 10}]}]}}}
+  # hook + the bench's proposals: the rules block (agent-rules.md), the route as MCP instructions at connection and
+  # waiting for the index instead of the "building" refusal (mcp_wait_ready.py, issue #97); tables mark it "+ маршрут"
+  "1.25.1+99e2266+hook+plus": {date: 2026-12-12, label: "1.25.1+ + хук стенда + маршрут", same_build_as: "1.25.1+99e2266",
+                              agent: {hooks: {PreToolUse: [{matcher: "Grep|Glob|Bash|PowerShell", hooks: [{type: command, command: "python {bench_fwd}/tools/search_guard.py feenlace", timeout: 10}]}]}, rules: "{bench}\\servers\\feenlace\\agent-rules.md"},
+                              mcp: {command: [python, "{bench}\\tools\\mcp_instructions.py", "{bench}\\servers\\feenlace\\instructions-plus.md",
+                                              python, "{bench}\\tools\\mcp_wait_ready.py", "{exe}", --dump, "{ws}", --cache-dir, "{home}", --quiet]}}
   # the same build with live tools: the bench copy of the demo base published on IIS with the extension the server
   # installs (--install); the demo user has no password. 127.0.0.1, not localhost: the site has no IPv6 binding
   "1.25.1+99e2266+live": {date: 2026-12-12, label: "1.25.1+ + база", same_build_as: "1.25.1+99e2266",

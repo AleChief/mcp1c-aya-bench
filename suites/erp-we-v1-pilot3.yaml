@@ -1,0 +1,11 @@
+id: erp-we-v1-pilot3
+config: erp-we-2.6.3.45
+frozen: erp-we-v1
+# pilot 3: the pilot 2 setup (both servers with a guard hook) plus the bench's proposals ("+ маршрут"), one run per task
+blocks: [find-2, query-2, regress]
+models: [sonnet, haiku]
+repeats: 1
+seed: 1
+toolsets:
+  - {toolset: regsorm, version: "1.19.15+readme+plus"}
+  - {toolset: feenlace, version: "1.25.1+99e2266+hook+plus"}

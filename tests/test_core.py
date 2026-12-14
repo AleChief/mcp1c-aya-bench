@@ -234,6 +234,22 @@ class SearchGuardTest(unittest.TestCase):
         self.assertIsNone(self.decide("Grep", pattern="x", path=str(ROOT / "docs")))
 
 
+class InstructionsShimTest(unittest.TestCase):
+    def test_route_is_added_to_the_initialize_answer(self):
+        import subprocess
+        import tempfile
+        server = ("import sys, json; m = json.loads(sys.stdin.readline()); "
+                  "print(json.dumps({'jsonrpc': '2.0', 'id': m['id'], 'result': {'instructions': 'own'}}), flush=True)")
+        with tempfile.TemporaryDirectory() as tmp:
+            route = Path(tmp, "route.md")
+            route.write_text("Кто вызывает метод — get_callers.", encoding="utf-8")
+            out = subprocess.run([sys.executable, str(ROOT / "tools" / "mcp_instructions.py"), str(route), sys.executable, "-c", server],
+                                 input=json.dumps({"jsonrpc": "2.0", "id": 7, "method": "initialize"}) + "\n",
+                                 capture_output=True, text=True, encoding="utf-8", timeout=30).stdout
+        answer = json.loads(out.splitlines()[0])
+        self.assertEqual(answer["result"]["instructions"], "Кто вызывает метод — get_callers.\n\nown")
+
+
 class LeakRulesTest(unittest.TestCase):
     # samples are assembled at run time, so that the leak check of this file itself stays clean
     DRIVE_PATH = "D" + ":/work/bench/"
