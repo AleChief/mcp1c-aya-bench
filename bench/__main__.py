@@ -38,6 +38,10 @@ def main() -> None:
                 print(f"{k}.{kind}: {p} {'OK' if Path(p).exists() else 'MISSING'}")
         for tool in ("claude", "git", "robocopy", m.get("rg", "rg")):
             print(f"{tool}: {'OK' if env.which_ok(tool) else 'MISSING'}")
+        left = env.leftover_servers()
+        print(f"server processes left from earlier runs: {len(left) or 'none'}")
+        for line in left:
+            print(f"  {line}  (stop it before a series)")
 
 
 if __name__ == "__main__":

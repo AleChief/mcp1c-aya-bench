@@ -40,6 +40,17 @@ def config_paths(config_id: str) -> dict:
 
 # --- CPU placement ---------------------------------------------------------------------------
 
+def leftover_servers() -> list[str]:
+    """Processes still running from the downloaded server releases (bin_cache): a stopped series should leave none.
+    A leftover daemon holds its index and its CPU mask, and the next slot measures next to it."""
+    root = str(Path(machine()["bin_cache"])).rstrip("\\") + "\\"
+    ps = ("Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith('" +
+          root.replace("'", "''") + "', [StringComparison]::OrdinalIgnoreCase) } | "
+          "ForEach-Object { \"$($_.ProcessId) $($_.ExecutablePath)\" }")
+    out = subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, text=True).stdout
+    return [line.strip() for line in out.splitlines() if line.strip()]
+
+
 def _alive(pid: int) -> bool:
     SYNCHRONIZE = 0x00100000
     h = ctypes.windll.kernel32.OpenProcess(SYNCHRONIZE, False, pid)
@@ -252,6 +263,8 @@ class Server:
             deadline = time.time() + 60
             while real and _alive(real) and time.time() < deadline:
                 time.sleep(1)
+            if real and _alive(real):  # `daemon stop` did not reach it: do not leave it holding the index for the next slot
+                subprocess.run(["taskkill", "/PID", str(real), "/T", "/F"], capture_output=True)
 
     def mcp_entry(self) -> dict:
         m = self.v.get("mcp", self.m["mcp"])
