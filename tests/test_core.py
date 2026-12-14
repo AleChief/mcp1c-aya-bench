@@ -156,6 +156,26 @@ class ReportTest(unittest.TestCase):
         self.assertEqual(rows[0]["model"], "sonnet")
 
 
+class QueryGeneratorTest(unittest.TestCase):
+    def test_english_query_module_is_a_candidate(self):
+        import tempfile
+        from generators import queries
+        bsl_text = ("Function ActiveItems() Export\r\n"
+                    "\tQuery = New Query;\r\n"
+                    "\tQuery.Text = \"SELECT\r\n"
+                    "\t|\tItems.Ref AS Ref\r\n"
+                    "\t|FROM\r\n"
+                    "\t|\tCatalog.Items AS Items\";\r\n"
+                    "\tReturn Query.Execute().Unload();\r\n"
+                    "EndFunction\r\n")
+        with tempfile.TemporaryDirectory() as tmp:
+            mod = Path(tmp, "CommonModules", "ItemsServer", "Ext", "Module.bsl")
+            mod.parent.mkdir(parents=True)
+            mod.write_bytes(("\ufeff" + bsl_text).encode("utf-8"))
+            found = queries.candidates(Path(tmp))
+        self.assertEqual([c["procedure"] for c in found], ["ActiveItems"])
+
+
 class LeakRulesTest(unittest.TestCase):
     # samples are assembled at run time, so that the leak check of this file itself stays clean
     DRIVE_PATH = "D" + ":/work/bench/"

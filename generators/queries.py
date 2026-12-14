@@ -88,7 +88,8 @@ def candidates(root: Path, max_lines: int = 40) -> list[dict]:
         if f.name not in SERVER_MODULES or "Forms" in f.parts or f.parent.parent.name.lower().endswith(("клиент", "client")):
             continue
         fs = str(f)
-        if "ВЫБРАТЬ" not in f.read_bytes().decode("utf-8", "replace").upper():
+        upper = f.read_bytes().decode("utf-8", "replace").upper()
+        if "ВЫБРАТЬ" not in upper and "SELECT" not in upper:  # a configuration in English writes its queries in English
             continue
         for p in bsl.procedures(fs):
             lits = query_literals(fs, p)
