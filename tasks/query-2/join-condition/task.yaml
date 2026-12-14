@@ -2,7 +2,7 @@ id: query-2.join-condition
 block: query-2
 hard_class: join-condition   # the condition on the joined register belongs to the join; in WHERE it drops rows
 access: write
-configs: [bp-3.0.210.11]
+configs: [bp-3.0.210.11]  # ERP WE 2.6.3.45: no candidate (scan 4000), its place goes to join-register
 instances: {generator: queries.pick_join_register, args: {scan: 900, allow_reuse: true, flag: true}, count: 3, seed: 74}
 vars: {module: "{item.module_title}", procedure: "{item.procedure}", column: "{item.column}", synonym: "{item.synonym}",
        register: "{item.register_synonym}", flag: "{item.flag_synonym}", alias: "{item.alias}"}

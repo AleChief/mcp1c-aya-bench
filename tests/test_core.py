@@ -176,6 +176,46 @@ class QueryGeneratorTest(unittest.TestCase):
         self.assertEqual([c["procedure"] for c in found], ["ActiveItems"])
 
 
+class EnglishConfigTest(unittest.TestCase):
+    def test_english_full_names_map_to_the_generator_form(self):
+        from generators import metadata
+        self.assertEqual(metadata.ru_full_name("Catalog.Products"), "Справочник.Products")
+        self.assertEqual(metadata.ru_full_name("InformationRegister.Prices.SliceLast"), "РегистрСведений.Prices.СрезПоследних")
+        self.assertEqual(metadata.ru_full_name("Справочник.Валюты"), "Справочник.Валюты")
+        self.assertEqual(metadata.ru_full_name("Null"), "Null")
+
+    def test_english_factory_call_is_a_caller(self):
+        import tempfile
+        from generators import bsl
+        with tempfile.TemporaryDirectory() as tmp:
+            for rel, text in (("CommonModules/Sales/Ext/Module.bsl", "Function Total() Export\nReturn 0;\nEndFunction\n"),
+                              ("Documents/Invoice/Ext/ObjectModule.bsl",
+                               "Procedure Posting()\n\tModule = Common.CommonModule(\"Sales\");\n\tModule.Total();\nEndProcedure\n")):
+                f = Path(tmp, rel)
+                f.parent.mkdir(parents=True, exist_ok=True)
+                f.write_text(text, encoding="utf-8")
+            found = bsl.callers(Path(tmp), "Sales", "Total")
+        self.assertEqual([(c["procedure"], c["form"]) for c in found], [("Posting", "variable")])
+
+    def test_definition_task_picks_the_single_export_with_namesakes(self):
+        import tempfile
+        from generators import bsl
+
+        def module(path, text):
+            p = Path(tmp, path)
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text(text, encoding="utf-8")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            module("CommonModules/PricingServer/Ext/Module.bsl",
+                   "Function CalculateDiscount(Amount) Export\nReturn 0;\nEndFunction\n")
+            module("Documents/SalesInvoice/Ext/ObjectModule.bsl",
+                   "Procedure CalculateDiscount()\nEndProcedure\n")
+            found = bsl.pick_definitions(Path(tmp), count=1, seed=1)
+        self.assertEqual(found, [{"name": "calculatediscount", "file": "CommonModules/PricingServer/Ext/Module.bsl",
+                                  "procedure": "CalculateDiscount"}])
+
+
 class LeakRulesTest(unittest.TestCase):
     # samples are assembled at run time, so that the leak check of this file itself stays clean
     DRIVE_PATH = "D" + ":/work/bench/"

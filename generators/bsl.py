@@ -21,6 +21,9 @@ HEADER = re.compile(r"^\s*(?:Асинх\s+|Async\s+)?(Процедура|Фун�
                     re.IGNORECASE)
 FOOTER = re.compile(r"^\s*(КонецПроцедуры|КонецФункции|EndProcedure|EndFunction)\b", re.IGNORECASE)
 IDENT = r"[\wА-Яа-яЁё]+"
+# the module factory of the standard subsystems: ОбщийМодуль("X") in Russian code, CommonModule("X") in English code
+FACTORY = r"(?:ОбщийМодуль|CommonModule)"
+FACTORY_CALL = re.compile(rf"{FACTORY}\s*\(\s*\"([^\"]+)\"\s*\)", re.I)
 
 
 @dataclass
@@ -130,8 +133,8 @@ def callers(root: Path, module: str, method: str) -> list[dict]:
     mod_rx = re.escape(module)
     met_rx = re.escape(method)
     qualified = re.compile(rf"(?<![\wА-Яа-яЁё.]){mod_rx}\s*\.\s*{met_rx}\s*\(", re.I)
-    via_cm = re.compile(rf"ОбщийМодуль\s*\(\s*\"{mod_rx}\"\s*\)\s*\.\s*{met_rx}\s*\(", re.I)
-    assign = re.compile(rf"(?<![\wА-Яа-яЁё.])({IDENT})\s*=\s*(?:{IDENT}\s*\.\s*)?ОбщийМодуль\s*\(\s*\"{mod_rx}\"\s*\)", re.I)
+    via_cm = re.compile(rf"{FACTORY}\s*\(\s*\"{mod_rx}\"\s*\)\s*\.\s*{met_rx}\s*\(", re.I)
+    assign = re.compile(rf"(?<![\wА-Яа-яЁё.])({IDENT})\s*=\s*(?:{IDENT}\s*\.\s*)?{FACTORY}\s*\(\s*\"{mod_rx}\"\s*\)", re.I)
     own_path = str(root / "CommonModules" / module / "Ext" / "Module.bsl")
     unqualified = re.compile(rf"(?<![\wА-Яа-яЁё.]){met_rx}\s*\(", re.I)
     res = []
@@ -147,7 +150,8 @@ def callers(root: Path, module: str, method: str) -> list[dict]:
         bound: dict[str, set[str]] = {}
         for i, line in enumerate(raw, 1):
             code = masked[i - 1]
-            if "ОбщийМодуль".lower() not in code.lower():
+            low = code.lower()
+            if "общиймодуль" not in low and "commonmodule" not in low:
                 continue
             for m in assign.finditer(line.split("//")[0]):
                 bound.setdefault(enclosing(procs, i), set()).add(m.group(1).lower())
@@ -181,6 +185,21 @@ def exported_methods(root: Path, server_only: bool = True) -> list[tuple[str, st
     return out
 
 
+@lru_cache(maxsize=4)
+def _factory_modules(root: str) -> frozenset:
+    names = set()
+    for f in all_modules(Path(root)):
+        text = f.read_bytes().decode("utf-8", "replace")
+        if "модуль" in text.lower() or "commonmodule" in text.lower():
+            names.update(m.group(1).lower() for m in FACTORY_CALL.finditer(text))
+    return frozenset(names)
+
+
+def factory_modules(root: Path) -> frozenset:
+    """Lower-case names of common modules that appear in ОбщийМодуль("X") / CommonModule("X") anywhere in the code."""
+    return _factory_modules(str(Path(root)))
+
+
 def pick_methods(root: Path, count: int, seed: int, min_callers: int = 3, max_callers: int = 15,
                  need_form: str | None = None, sample: int = 400, min_namesakes: int = 1) -> list[dict]:
     """Random exported methods whose caller-procedure count is in range; optionally with at least one call of
@@ -192,8 +211,13 @@ def pick_methods(root: Path, count: int, seed: int, min_callers: int = 3, max_ca
         names[m.lower()] = names.get(m.lower(), 0) + 1
     cands = [x for x in exported_methods(root) if names[x[1].lower()] >= min_namesakes]
     rnd.shuffle(cands)
+    # a call through a variable or the factory needs the module name in a factory call somewhere: skip the others
+    # without computing their callers (the same methods are picked, they would fail the form check anyway)
+    by_factory = factory_modules(root) if need_form in ("variable", "common-module") else None
     out = []
     for module, method in cands[:sample]:
+        if by_factory is not None and module.lower() not in by_factory:
+            continue
         cs = callers(root, module, method)
         procs = {(c["file"], c["procedure"]) for c in cs}
         if not (min_callers <= len(procs) <= max_callers):
@@ -204,3 +228,29 @@ def pick_methods(root: Path, count: int, seed: int, min_callers: int = 3, max_ca
         if len(out) == count:
             break
     return out
+
+
+def pick_definitions(root: Path, count: int, seed: int, min_namesakes: int = 2) -> list[dict]:
+    """Exported methods of a server common module whose name is unique among exports but also names non-exported
+    methods elsewhere, written in the task in lower case: a case-sensitive or first-hit search lands on the wrong one.
+    Item: {name (lower case), file, procedure}."""
+    root = Path(root)
+    exports: dict[str, list[tuple[str, str]]] = {}
+    others: dict[str, int] = {}
+    for f in all_modules(root):
+        rel = f.relative_to(root).as_posix()
+        for p in procedures(str(f)):
+            key = p.name.lower()
+            if p.export and rel.startswith("CommonModules/"):
+                exports.setdefault(key, []).append((rel, p.name))
+            else:
+                others[key] = others.get(key, 0) + 1
+    cands = sorted((k, v[0]) for k, v in exports.items()
+                   if len(v) == 1 and others.get(k, 0) >= min_namesakes - 1 and k != v[0][1] and len(k) >= 8)
+    rnd = random.Random(seed)
+    picked = rnd.sample(cands, min(count, len(cands)))
+    return [{"name": k, "file": rel, "procedure": name} for k, (rel, name) in sorted(picked)]
+
+
+def definition_truth(root: Path, file: str, procedure: str) -> list[dict]:
+    return [{"file": file, "procedure": procedure}]

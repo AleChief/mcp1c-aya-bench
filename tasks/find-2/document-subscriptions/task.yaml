@@ -2,7 +2,7 @@ id: find-2.document-subscriptions
 block: find-2
 hard_class: incomplete-answer   # documents: most subscriptions come via "all documents" and defined types
 access: read
-instances: {generator: metadata.pick_objects, args: {kind: Document}, count: 3, seed: 63}
+instances: {generator: metadata.pick_objects, args: {kind: Document}, count: 3, count_by_config: {erp-we-2.6.3.45: 2}, seed: 63}
 vars: {object: "{item}"}
 prompt: |
   В текущем каталоге — выгрузка конфигурации 1С:Предприятие в файлы.

@@ -129,6 +129,17 @@ def _module_title(file: str) -> str:
     return f"{kind} {owner} «{parts[1]}»"
 
 
+def _ru_names(d: dict) -> dict:
+    """Source tables and column types in the Russian form the generator matches (an English-script infobase reports
+    'Catalog.X'); the queries it builds run in either language."""
+    from . import metadata
+
+    if d.get("ok"):
+        d["sources"] = [metadata.ru_full_name(x) for x in d.get("sources", [])]
+        d["types"] = {k: [metadata.ru_full_name(t) for t in v] for k, v in (d.get("types") or {}).items()}
+    return d
+
+
 def _norm(s: str) -> str:
     return re.sub(r"[\s_]", "", s).lower()
 
@@ -199,12 +210,12 @@ def pick_add_field(root: Path, count: int, seed: int, config_id: str, max_rows: 
     exclude = set() if allow_reuse else (exclude or set())
     with Infobase(config_id) as ib:
         for c in cands[:scan]:
-            if (c["file"], c["procedure"]) in exclude or "удалить" in c["text"].lower():
+            if (c["file"], c["procedure"]) in exclude or any(w in c["text"].lower() for w in ("удалить", "delete")):
                 continue  # "Удалить…" objects are kept for old data only
             base = _base_ok(ib, c["text"], max_rows)
             if base is None:
                 continue
-            d = ib.call("describe", text=c["text"])
+            d = _ru_names(ib.call("describe", text=c["text"]))
             if not d.get("ok") or len(d["fields"]) != len(d["aliases"]):
                 continue
             source = None
@@ -261,12 +272,12 @@ def pick_add_filter(root: Path, count: int, seed: int, config_id: str, max_rows:
     exclude = set() if allow_reuse else (exclude or set())
     with Infobase(config_id) as ib:
         for c in cands[:scan]:
-            if (c["file"], c["procedure"]) in exclude or "удалить" in c["text"].lower():
+            if (c["file"], c["procedure"]) in exclude or any(w in c["text"].lower() for w in ("удалить", "delete")):
                 continue  # "Удалить…" objects are kept for old data only
             base = _base_ok(ib, c["text"], max_rows)
             if base is None:
                 continue
-            d = ib.call("describe", text=c["text"])
+            d = _ru_names(ib.call("describe", text=c["text"]))
             if not d.get("ok") or len(d["fields"]) != len(d["aliases"]):
                 continue
             options = []
@@ -325,12 +336,12 @@ def pick_join_register(root: Path, count: int, seed: int, config_id: str, max_ro
     used_regs: set = set()  # one instance per register
     with Infobase(config_id) as ib:
         for c in cands[:scan]:
-            if (c["file"], c["procedure"]) in exclude or "удалить" in c["text"].lower():
+            if (c["file"], c["procedure"]) in exclude or any(w in c["text"].lower() for w in ("удалить", "delete")):
                 continue  # "Удалить…" objects are kept for old data only
             base = _base_ok(ib, c["text"], max_rows)
             if base is None:
                 continue
-            d = ib.call("describe", text=c["text"])
+            d = _ru_names(ib.call("describe", text=c["text"]))
             if not d.get("ok") or len(d["fields"]) != len(d["aliases"]):
                 continue
             options = []

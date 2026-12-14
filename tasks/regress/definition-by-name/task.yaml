@@ -1,0 +1,18 @@
+id: regress.definition-by-name
+block: regress
+hard_class: definition-by-name   # the name is given in lower case; it also names non-exported methods elsewhere
+access: read
+instances: {generator: bsl.pick_definitions, args: {}, count: 1, seed: 83}
+vars: {name: "{item.name}"}
+prompt: |
+  В текущем каталоге — выгрузка конфигурации 1С:Предприятие в файлы.
+  Где определена экспортная процедура или функция «{name}» общего модуля? Нужно именно определение с ключевым словом
+  «Экспорт» (Export), а не вызовы. Коротко объясни, как искал.
+  В конце ответа приведи JSON-блок ровно такого вида (file — путь к файлу модуля .bsl относительно корня выгрузки,
+  procedure — имя, как оно написано в модуле):
+  ```json
+  {"definitions": [{"file": "CommonModules/Имя/Ext/Module.bsl", "procedure": "ИмяПроцедуры"}]}
+  ```
+truth: {generator: bsl.definition_truth, args: {file: "{item.file}", procedure: "{item.procedure}"}}
+check: {type: set, field: definitions, key: [file, procedure], pass: {recall: 1.0, precision: 1.0}}
+budget: {minutes: 10}

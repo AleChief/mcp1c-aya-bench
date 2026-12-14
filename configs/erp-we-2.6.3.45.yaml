@@ -1,0 +1,8 @@
+id: erp-we-2.6.3.45
+name: "1C:ERP WE (English code)"
+version: 2.6.3.45
+language: en
+sources: {xml: "{machine.configs.erp-we-2.6.3.45.xml}"}
+infobase:                       # a file infobase with the demo data of this release (vendor template "ERP WE demo")
+  user: "Administrator"         # demo user without a password
+  platform: "8.3.27.2214"      # the release needs 8.3.27.1859 or later
