@@ -8,12 +8,18 @@ versions:
   # 1.24.7 with live tools: its own extension (0.4.10) installed into the bench base with this build's --install
   "1.24.7+live": {date: 2026-11-25, label: "1.24.7 + база", same_build_as: "1.24.7",
                  env: {MCP_1C_BASE_URL: "http://127.0.0.1/bp30bench/hs/mcp-1c", MCP_1C_USER: "АбрамовГС (директор)"}}
+  # stand's own help 3: the server ships no guard, so the bench's tools/search_guard.py sends search over the dump
+  # to the server (Grep, Glob and shell search denied with a hint, Read allowed); tables mark it "+ хук стенда"
+  "1.24.7+hook": {date: 2026-11-25, label: "1.24.7 + хук стенда", same_build_as: "1.24.7",
+                 agent: {hooks: {PreToolUse: [{matcher: "Grep|Glob|Bash|PowerShell", hooks: [{type: command, command: "python {bench_fwd}/tools/search_guard.py feenlace", timeout: 10}]}]}}}
   # no release on 12.12: main with accepted changes not yet released; tables show it as "1.25.1+"
   "1.25.1+99e2266": {date: 2026-12-12, label: "1.25.1+", exe: mcp-1c-windows-amd64.exe,
                      sha256: 78d6717da0bbc5e7ee1eda5c9dcba580e59a450c7c943c7c021e0f048fba799d,
                      git: {repo: "https://github.com/feenlace/mcp-1c", commit: 99e2266783dca166672d58f0f265818d2e2cead4,
                            env: {CGO_ENABLED: "0", GOOS: windows, GOARCH: amd64},
                            build: [go, build, -ldflags, "-s -w -X main.version=dev-99e22667", -o, ../mcp-1c-windows-amd64.exe, ./cmd/mcp-1c/]}}
+  "1.25.1+99e2266+hook": {date: 2026-12-12, label: "1.25.1+ + хук стенда", same_build_as: "1.25.1+99e2266",
+                         agent: {hooks: {PreToolUse: [{matcher: "Grep|Glob|Bash|PowerShell", hooks: [{type: command, command: "python {bench_fwd}/tools/search_guard.py feenlace", timeout: 10}]}]}}}
   # the same build with live tools: the bench copy of the demo base published on IIS with the extension the server
   # installs (--install); the demo user has no password. 127.0.0.1, not localhost: the site has no IPv6 binding
   "1.25.1+99e2266+live": {date: 2026-12-12, label: "1.25.1+ + база", same_build_as: "1.25.1+99e2266",
