@@ -15,6 +15,9 @@ SHA-256.
 [Как повторить](REPRODUCE.md) · [Как добавить задачу или сервер](CONTRIBUTING.md) · [Какие данные куда уходят](PRIVACY.md) ·
 [Безопасность](SECURITY.md)
 
+Стабильная версия — последний [выпуск](https://github.com/AleChief/mcp1c-aya-bench/releases) (ветка `main`); разработка идёт
+в ветке `develop`, pull request — туда.
+
 ## Что в серии `bp-v1`
 
 | Что | Значение |
