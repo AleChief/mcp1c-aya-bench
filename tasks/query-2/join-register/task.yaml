@@ -2,8 +2,8 @@ id: query-2.join-register
 block: query-2
 hard_class: join   # a second table: left join to an information register (slice of last values if periodic)
 access: write
-configs: [bp-3.0.210.11]
-instances: {generator: queries.pick_join_register, args: {scan: 900, allow_reuse: true}, count: 3, seed: 73}
+configs: [bp-3.0.210.11, erp-we-2.6.3.45]
+instances: {generator: queries.pick_join_register, args: {scan: 900, allow_reuse: true}, count: 3, count_by_config: {erp-we-2.6.3.45: 2}, seed: 73}
 vars: {module: "{item.module_title}", procedure: "{item.procedure}", column: "{item.column}", synonym: "{item.synonym}",
        register: "{item.register_synonym}", slice: "{item.slice}", alias: "{item.alias}"}
 prompt: |

@@ -1,0 +1,4 @@
+id: haiku
+model: claude-haiku-5-5         # exact id is recorded per session from the transcript (answered_by)
+client: claude-code
+# price is left out: subscription runs are not billed per token, and the report shows tokens

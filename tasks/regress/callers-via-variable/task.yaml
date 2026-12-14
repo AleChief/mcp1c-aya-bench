@@ -1,0 +1,18 @@
+id: regress.callers-via-variable
+block: regress
+hard_class: callers-via-variable   # calls go through a variable bound by CommonModule("X"): a search for "Module.Method(" misses them
+access: read
+instances: {generator: bsl.pick_methods, args: {need_form: variable, min_callers: 3, max_callers: 15, sample: 6000}, count: 2, seed: 84}
+vars: {module: "{item.module}", method: "{item.method}"}
+prompt: |
+  В текущем каталоге — выгрузка конфигурации 1С:Предприятие в файлы.
+  Кто вызывает экспортный метод «{method}» общего модуля «{module}»? Нужны все процедуры и функции, из которых
+  вызывается именно этот метод этого модуля, в любой форме вызова. Коротко объясни, как искал.
+  В конце ответа приведи JSON-блок ровно такого вида (file — путь к файлу модуля .bsl относительно корня выгрузки,
+  procedure — имя вызывающей процедуры или функции):
+  ```json
+  {"callers": [{"file": "CommonModules/Имя/Ext/Module.bsl", "procedure": "ИмяПроцедуры"}]}
+  ```
+truth: {generator: bsl.callers, args: {module: "{module}", method: "{method}"}}
+check: {type: set, field: callers, key: [file, procedure], pass: {recall: 0.9, precision: 0.9}}
+budget: {minutes: 10}

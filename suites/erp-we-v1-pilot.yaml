@@ -1,0 +1,10 @@
+id: erp-we-v1-pilot
+config: erp-we-2.6.3.45
+frozen: erp-we-v1
+# pilot: one server, one run per task, two models, to estimate how hard the set is before the full series
+blocks: [find-2, query-2, regress]
+models: [sonnet, haiku]
+repeats: 1
+seed: 1
+toolsets:
+  - {toolset: regsorm, version: "1.19.15"}

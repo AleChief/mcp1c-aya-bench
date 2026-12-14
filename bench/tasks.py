@@ -60,12 +60,13 @@ def _items(spec: dict, root: Path, config_id: str, used: set) -> list:
         args["config_id"] = config_id
     if "exclude" in params:
         args["exclude"] = used  # places already taken by other templates of the set
+    count = (spec.get("count_by_config") or {}).get(config_id, spec.get("count"))
     if "count" in params and "seed" in params:
-        return fn(root, count=spec["count"], seed=spec["seed"], **args)
+        return fn(root, count=count, seed=spec["seed"], **args)
     items = fn(root, **args)
     import random
     rnd = random.Random(spec.get("seed", 0))
-    return sorted(rnd.sample(items, min(spec.get("count", len(items)), len(items))), key=str)
+    return sorted(rnd.sample(items, min(count or len(items), len(items))), key=str)
 
 
 def _jsonable(x):
@@ -105,6 +106,8 @@ def expand(task: dict, root: Path, config_id: str, used: set | None = None) -> l
 
 def freeze(config_id: str, out_dir: Path, block: str | None = None, only_task: str | None = None) -> list[dict]:
     root = Path(env.config_paths(config_id)["xml"])
+    from generators import metadata  # synonyms in the language of this configuration
+    metadata.set_language(env.manifest("configs", config_id).get("language", "ru"))
     out_dir.mkdir(parents=True, exist_ok=True)
     all_inst, used = [], set()
     for prev in load_frozen(out_dir):  # places taken by templates frozen earlier (another level) stay taken
