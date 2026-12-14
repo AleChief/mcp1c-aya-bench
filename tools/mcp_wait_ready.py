@@ -2,8 +2,8 @@
 
 feenlace opens its on-disk index in the background after every start; until it is open, index tools answer
 "search index is building, please retry". The bench starts a fresh server for every session, so each session would
-spend its first tool calls on that refusal and the agent often gives up. The shim repeats such a call every RETRY_S
-seconds, up to WAIT_S, and returns the first answer that is not the refusal. The wait counts in the session time.
+spend its first tool calls on that refusal, and in some sessions the agent stops retrying before the index opens.
+The shim repeats such a call every RETRY_S seconds, up to WAIT_S, and returns the first answer that is not the refusal. The wait counts in the session time.
 Usage: mcp_wait_ready.py <server command...>
 """
 from __future__ import annotations
