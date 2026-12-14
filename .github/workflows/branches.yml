@@ -1,0 +1,49 @@
+name: branches
+on:
+  pull_request:
+  push:
+    branches: [main, develop]
+permissions:
+  contents: read
+jobs:
+  # main holds the last release: a pull request into it comes from develop (a release) or hotfix/* (an urgent fix),
+  # and already contains everything main has, so a release never drops a fix made on main and nothing is cherry-picked
+  release-source:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0}
+      - env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.base_ref }}
+          HEAD_REF: ${{ github.head_ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [ "$EVENT" != "pull_request" ] || [ "$BASE" != "main" ]; then echo "not a pull request into main"; exit 0; fi
+          case "$HEAD_REF" in
+            develop|hotfix/*) ;;
+            *) echo "::error::A pull request into main comes from develop (a release) or hotfix/* (an urgent fix). Open this one into develop."; exit 1 ;;
+          esac
+          if ! git merge-base --is-ancestor origin/main "$HEAD_SHA"; then
+            echo "::error::$HEAD_REF lacks commits that are on main. Merge main into $HEAD_REF first; do not cherry-pick."
+            exit 1
+          fi
+          echo "$HEAD_REF contains main"
+  # a conflict between develop and main shows up on the change that causes it, not at the next release
+  sync-conflicts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0}
+      - env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT" = "pull_request" ]; then target=HEAD; else target=origin/develop; fi
+          git checkout -q --detach "$target"
+          if ! git -c user.name=ci -c user.email=41898282+github-actions[bot]@users.noreply.github.com merge --no-commit --no-ff origin/main >/dev/null 2>&1; then
+            echo "::error::This change conflicts with main. Merge main into develop and resolve the conflict now, before the next release:"
+            git diff --name-only --diff-filter=U
+            exit 1
+          fi
+          git merge --abort >/dev/null 2>&1 || true
+          echo "merges into main without conflicts"
