@@ -6,8 +6,6 @@ capabilities: [read, write]
 # vendor module; a developer working on the configuration has editing on, and XML-based servers edit files regardless
 ws_drop: ["src/Configuration/Configuration.distr"]
 versions:
-  "2.26.1": {date: 2026-11-19, url: "https://github.com/DitriXNew/EDT-MCP/releases/download/v2.26.1/MCP-EDT.v2.26.1.zip",
-             sha256: 457cc11b407cf5ebff1f8456143f5924c7521a8db8930a0bbf318a4bce3340a4}
   # as the README recommends for a business project: the agent skills pack (agent/skills + ROUTER.md) and the rules pack
   # (rules/) copied into the project, and a root instruction file from rules/CLAUDE.md.example with the Russian rules
   # branch and the router reference (servers/edt-mcp/readme-claude-md.md); semantic search stays off, as by default
@@ -19,5 +17,6 @@ versions:
                                 "{agent}\\repo\\rules": "rules"},
                      skills: true, rules: "{bench}\\servers\\edt-mcp\\readme-claude-md.md"}}
 # runs inside a dedicated 1C:EDT 2026.2.2 installation; the plugin serves HTTP
-# port 8790: a bench-only EDT copy, apart from the EDT instances other work keeps on 8765-8795
+# port 8790: a dedicated EDT copy for the bench, started with EDT_MCP_PORT=8790, EDT_MCP_AUTO_START=true and
+# EDT_MCP_SEMANTIC_ENABLED=false (without them EDT opens but the plugin does not listen)
 mcp: {url: "http://127.0.0.1:8790/mcp"}

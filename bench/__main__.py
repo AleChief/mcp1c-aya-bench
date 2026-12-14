@@ -1,4 +1,4 @@
-"""python -m bench <command> ...   (doctor | freeze | run)"""
+"""python -m bench <command> ...   (doctor | fetch | freeze | run | report)"""
 import argparse
 import sys
 from pathlib import Path

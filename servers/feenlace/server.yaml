@@ -20,13 +20,10 @@ versions:
                           env: {MCP_1C_BASE_URL: "http://127.0.0.1/bp30bench/hs/mcp-1c", MCP_1C_USER: "АбрамовГС (директор)"}}
   # stand's own help: the README gives the agent no rules, so these are written for the bench (agent-rules.md: which
   # tool for what, nothing about the tasks); tables mark them "+ правила"
-  "1.24.7+live+rules": {date: 2026-11-25, label: "1.24.7 + база + правила", same_build_as: "1.24.7",
-                       env: {MCP_1C_BASE_URL: "http://127.0.0.1/bp30bench/hs/mcp-1c", MCP_1C_USER: "АбрамовГС (директор)"},
-                       agent: {rules: "{bench}\\servers\\feenlace\\agent-rules.md"}}
   "1.25.1+99e2266+live+rules": {date: 2026-12-12, label: "1.25.1+ + база + правила", same_build_as: "1.25.1+99e2266",
                        env: {MCP_1C_BASE_URL: "http://127.0.0.1/bp30bench/hs/mcp-1c", MCP_1C_USER: "АбрамовГС (директор)"},
                        agent: {rules: "{bench}\\servers\\feenlace\\agent-rules.md"}}
-  # stand's own help 2: every start re-reads the whole dump before the index opens (26 s on an idle machine for BP,
+  # stand's own help 2: every start re-reads the whole dump before the index opens (15-24 s on an idle machine for BP,
   # 60-120 s under load), and the bench starts a server per session; mcp_wait_ready.py repeats a refused call until the
   # index is open, the wait counts in the session time. Tables mark them "+ ожидание индекса"
   "1.24.7+live+wait": {date: 2026-11-25, label: "1.24.7 + база + ожидание индекса", same_build_as: "1.24.7",
@@ -34,10 +31,6 @@ versions:
                       mcp: {command: ["python", "{bench}\\tools\\mcp_wait_ready.py", "{exe}", "--dump", "{ws}", "--cache-dir", "{home}", "--quiet"]}}
   "1.25.1+99e2266+live+wait": {date: 2026-12-12, label: "1.25.1+ + база + ожидание индекса", same_build_as: "1.25.1+99e2266",
                       env: {MCP_1C_BASE_URL: "http://127.0.0.1/bp30bench/hs/mcp-1c", MCP_1C_USER: "АбрамовГС (директор)"},
-                      mcp: {command: ["python", "{bench}\\tools\\mcp_wait_ready.py", "{exe}", "--dump", "{ws}", "--cache-dir", "{home}", "--quiet"]}}
-  "1.24.7+live+rules+wait": {date: 2026-11-25, label: "1.24.7 + база + правила + ожидание индекса", same_build_as: "1.24.7",
-                      env: {MCP_1C_BASE_URL: "http://127.0.0.1/bp30bench/hs/mcp-1c", MCP_1C_USER: "АбрамовГС (директор)"},
-                      agent: {rules: "{bench}\\servers\\feenlace\\agent-rules.md"},
                       mcp: {command: ["python", "{bench}\\tools\\mcp_wait_ready.py", "{exe}", "--dump", "{ws}", "--cache-dir", "{home}", "--quiet"]}}
   "1.25.1+99e2266+live+rules+wait": {date: 2026-12-12, label: "1.25.1+ + база + правила + ожидание индекса",
                       same_build_as: "1.25.1+99e2266",

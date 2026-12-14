@@ -8,6 +8,7 @@ MIT License, Copyright (c) 2026 Danila Andreev.
 The "skills" toolset downloads part of cc-1c-skills (https://github.com/Nikolay-Shirokov/cc-1c-skills, pinned commit
 in skillsets/), MIT License, Copyright (c) 2025-2026 Nick Shirokov; these files are not distributed with this repository.
 
-Model outputs stored under results/ are produced by third-party models and are not covered by the MIT License.
+Session logs (model outputs) are produced by third-party models, are not covered by the MIT License and are not
+published; release tables are summaries computed from them.
 1C:Enterprise configurations used for runs are not distributed with this repository; the ground truth is computed
 from the user's own configuration sources.
