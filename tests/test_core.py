@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tools"))
 
-from bench import agent, check, env, run  # noqa: E402
+from bench import agent, check, env, report, run  # noqa: E402
 import leak_check  # noqa: E402
 
 
@@ -139,6 +139,21 @@ class ManifestTest(unittest.TestCase):
             with self.subTest(task=t.get("id")):
                 for key in ("id", "block", "prompt", "check", "budget"):
                     self.assertIn(key, t)
+
+
+class ReportTest(unittest.TestCase):
+    def test_superseded_runs_are_left_out(self):
+        import tempfile
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as tmp:
+            for rel in ("s1/sonnet/slot-a/task-1/run1", "s1/_superseded/cold/slot-a/run1"):
+                d = Path(tmp, rel)
+                d.mkdir(parents=True)
+                (d / "score.json").write_text(json.dumps({"task": "task-1", "passed": True}), encoding="utf-8")
+            with mock.patch.object(env, "machine", return_value={"results": tmp}):
+                rows = report.load("s1")
+        self.assertEqual([r["slot"] for r in rows], ["slot-a"])
+        self.assertEqual(rows[0]["model"], "sonnet")
 
 
 class LeakRulesTest(unittest.TestCase):
