@@ -37,6 +37,18 @@ class TranscriptTest(unittest.TestCase):
         self.assertIsNone(run._stand_error(m))
         self.assertEqual(m["client_version"], "9.9.9")
 
+    def test_json_from_an_earlier_message_when_the_result_points_above(self):
+        said = {"type": "assistant", "message": {"model": "m", "content": [
+            {"type": "text", "text": "Found:\n```json\n{\"callers\": [{\"file\": \"f\", \"procedure\": \"p\"}]}\n```"}]}}
+        done = {"type": "result", "result": "The list is above.", "usage": {}}
+        m = agent.parse_transcript(transcript(INIT_OK, said, done))
+        self.assertTrue(m["answer_from_earlier_message"])
+        self.assertEqual(check.last_json(m["answer"]), {"callers": [{"file": "f", "procedure": "p"}]})
+        own = {"type": "result", "result": "```json\n{\"callers\": []}\n```", "usage": {}}
+        m = agent.parse_transcript(transcript(INIT_OK, said, own))   # the final answer's own JSON wins
+        self.assertIsNone(m["answer_from_earlier_message"])
+        self.assertEqual(check.last_json(m["answer"]), {"callers": []})
+
     def test_server_not_connected(self):
         init = {"type": "system", "subtype": "init",
                 "mcp_servers": [{"name": "a", "status": "connected"}, {"name": "b", "status": "failed"},
@@ -110,6 +122,29 @@ class CheckTest(unittest.TestCase):
         sc = check.score({"check": self.SPEC, "truth": self.TRUTH}, "не нашёл")
         self.assertFalse(sc["passed"])
         self.assertFalse(sc["parsed"])
+
+
+class CallSitesTest(unittest.TestCase):
+    def test_method_without_parameters_left_unchanged_fails_without_error(self):
+        # a method with no parameters that the agent did not change: empty signature and empty argument lists
+        import subprocess
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = Path(tmp)
+            mod = ws / "CommonModules" / "Areas" / "Ext"
+            mod.mkdir(parents=True)
+            (mod / "Module.bsl").write_text("Procedure SignOut() Export\r\nEndProcedure\r\n", encoding="utf-8-sig")
+            caller = ws / "CommonModules" / "Jobs" / "Ext"
+            caller.mkdir(parents=True)
+            (caller / "Module.bsl").write_text("Procedure Run() Export\r\n\tAreas.SignOut();\r\nEndProcedure\r\n",
+                                               encoding="utf-8-sig")
+            subprocess.run(["git", "init", "-q", str(ws)], check=True)
+            inst = {"item": {"module": "Areas", "method": "SignOut"}, "vars": {"param": "Area"},
+                    "truth": [{"file": "CommonModules/Jobs/Ext/Module.bsl", "procedure": "Run", "form": "direct"}],
+                    "check": {}}
+            r = check.check_call_sites(inst, ws)
+            self.assertFalse(r["passed"])
+            self.assertFalse(r["signature_ok"])
 
 
 class ManifestTest(unittest.TestCase):
@@ -216,6 +251,150 @@ class EnglishConfigTest(unittest.TestCase):
         self.assertEqual(found, [{"name": "calculatediscount", "file": "CommonModules/PricingServer/Ext/Module.bsl",
                                   "procedure": "CalculateDiscount"}])
 
+    def test_bare_name_in_own_module_is_a_string_reference(self):
+        # Methods.Insert("Refresh") registers the method for a call as arbitrary code; the same bare string in
+        # another module names nothing of this module and stays out
+        import tempfile
+        from generators import bsl
+        with tempfile.TemporaryDirectory() as tmp:
+            for rel, text in (
+                    ("CommonModules/Sales/Ext/Module.bsl",
+                     "Procedure Refresh() Export\nEndProcedure\n"
+                     "Procedure OnDefineMethods(Methods) Export\n\tMethods.Insert(\"Refresh\");\nEndProcedure\n"),
+                    ("Documents/Invoice/Ext/ObjectModule.bsl",
+                     "Procedure Posting()\n\tRun(\"Sales.Refresh\");\n\tKeys.Insert(\"Refresh\");\nEndProcedure\n")):
+                f = Path(tmp, rel)
+                f.parent.mkdir(parents=True, exist_ok=True)
+                f.write_text(text, encoding="utf-8")
+            full = bsl.string_refs(Path(tmp), "Sales", "Refresh")
+            qualified = bsl.string_refs(Path(tmp), "Sales", "Refresh", bare=False)
+        self.assertEqual(sorted(c["procedure"] for c in full), ["OnDefineMethods", "Posting"])
+        self.assertEqual([c["procedure"] for c in qualified], ["Posting"])
+
+
+class ImpactCheckTest(unittest.TestCase):
+    """impact.add-parameter: every call of the truth must fill the new last parameter."""
+
+    BEFORE = {
+        "CommonModules/Sales/Ext/Module.bsl": "Function Total(Val Order) Export\n\tReturn 0;\nEndFunction\n",
+        "Documents/Invoice/Ext/ObjectModule.bsl": "Procedure Posting()\n\tSales.Total(Ref);\nEndProcedure\n",
+        "Documents/Act/Ext/ObjectModule.bsl":
+            "Procedure Posting()\n\tModule = Common.CommonModule(\"Sales\");\n\tModule.Total(\n\t\tRef);\nEndProcedure\n",
+        "Documents/Order/Ext/ObjectModule.bsl": "Procedure Posting()\n\tPurchases.Total(Ref);\nEndProcedure\n",
+    }
+    MORE = {
+        "DataProcessors/Sync/Ext/ObjectModule.bsl":
+            "Procedure Check(Connection)\n\tConnection.Sales.Total(Ref);\nEndProcedure\n",
+        "Documents/Return/Ext/ObjectModule.bsl":
+            "Procedure Posting()\n\tModule = Common.CommonModule(\"Sales\");\n\tRecalc(Module);\nEndProcedure\n"
+            "Procedure Recalc(Module)\n\tModule.Total(Ref);\nEndProcedure\n",
+    }
+
+    def _score(self, edits: dict, more: bool = False) -> dict:
+        import subprocess
+        import tempfile
+        from generators import bsl
+        with tempfile.TemporaryDirectory() as tmp:
+            def write(files):
+                for rel, text in files.items():
+                    f = Path(tmp, rel)
+                    f.parent.mkdir(parents=True, exist_ok=True)
+                    f.write_text(text, encoding="utf-8")
+            write({**self.BEFORE, **(self.MORE if more else {})})
+            for args in (["init", "-q"], ["add", "-A"], ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "x"]):
+                subprocess.run(["git", "-c", "core.autocrlf=false", *args], cwd=tmp, check=True, capture_output=True)
+            truth = bsl.callers(Path(tmp), "Sales", "Total")
+            write(edits)
+            inst = {"item": {"module": "Sales", "method": "Total"}, "vars": {"param": "CallOptions"}, "truth": truth,
+                    "check": {"type": "call-sites"}}
+            return check.score(inst, "", tmp)
+
+    def test_module_passed_as_parameter_is_a_call_and_remote_call_is_neutral(self):
+        updated = {"CommonModules/Sales/Ext/Module.bsl": "Function Total(Val Order, CallOptions) Export\n\tReturn 0;\nEndFunction\n",
+                   "Documents/Invoice/Ext/ObjectModule.bsl": "Procedure Posting()\n\tSales.Total(Ref, Undefined);\nEndProcedure\n",
+                   "Documents/Act/Ext/ObjectModule.bsl": "Procedure Posting()\n\tModule = Common.CommonModule(\"Sales\");\n"
+                                                         "\tModule.Total(Ref, Undefined);\nEndProcedure\n"}
+        recalc = ("Procedure Posting()\n\tModule = Common.CommonModule(\"Sales\");\n\tRecalc(Module);\nEndProcedure\n"
+                  "Procedure Recalc(Module)\n\tModule.Total(Ref, Undefined);\nEndProcedure\n")
+        remote = "Procedure Check(Connection)\n\tConnection.Sales.Total(Ref, Undefined);\nEndProcedure\n"
+        missed = self._score(updated, more=True)
+        self.assertEqual(missed["missed"], [{"file": "Documents/Return/Ext/ObjectModule.bsl", "procedure": "Recalc",
+                                             "form": "variable"}], missed)
+        sc = self._score({**updated, "Documents/Return/Ext/ObjectModule.bsl": recalc,
+                          "DataProcessors/Sync/Ext/ObjectModule.bsl": remote}, more=True)
+        self.assertTrue(sc["passed"], sc)
+
+    def test_all_calls_updated_passes(self):
+        sc = self._score({
+            "CommonModules/Sales/Ext/Module.bsl": "Function Total(Val Order, CallOptions) Export\n\tReturn 0;\nEndFunction\n",
+            "Documents/Invoice/Ext/ObjectModule.bsl": "Procedure Posting()\n\tSales.Total(Ref, Undefined);\nEndProcedure\n",
+            "Documents/Act/Ext/ObjectModule.bsl":
+                "Procedure Posting()\n\tModule = Common.CommonModule(\"Sales\");\n\tModule.Total(\n\t\tRef, Undefined);\nEndProcedure\n"})
+        self.assertTrue(sc["passed"], sc)
+        self.assertEqual(sc["ru_keywords_added"], 0)
+
+    def test_call_through_variable_missed_fails(self):
+        sc = self._score({
+            "CommonModules/Sales/Ext/Module.bsl": "Function Total(Val Order, CallOptions) Export\n\tReturn 0;\nEndFunction\n",
+            "Documents/Invoice/Ext/ObjectModule.bsl": "Procedure Posting()\n\tSales.Total(Ref, Неопределено);\nEndProcedure\n"})
+        self.assertFalse(sc["passed"])
+        self.assertEqual((sc["sites"], sc["sites_ok"], sc["missed_forms"]), (2, 1, {"variable": 1}))
+        self.assertEqual(sc["ru_keywords_added"], 1)
+
+    def test_edit_of_a_namesake_call_fails(self):
+        good = {
+            "CommonModules/Sales/Ext/Module.bsl": "Function Total(Val Order, CallOptions) Export\n\tReturn 0;\nEndFunction\n",
+            "Documents/Invoice/Ext/ObjectModule.bsl": "Procedure Posting()\n\tSales.Total(Ref, Undefined);\nEndProcedure\n",
+            "Documents/Act/Ext/ObjectModule.bsl":
+                "Procedure Posting()\n\tModule = Common.CommonModule(\"Sales\");\n\tModule.Total(\n\t\tRef, Undefined);\nEndProcedure\n"}
+        sc = self._score({**good, "Documents/Order/Ext/ObjectModule.bsl":
+                          "Procedure Posting()\n\tPurchases.Total(Ref, Undefined);\nEndProcedure\n"})
+        self.assertEqual((sc["passed"], sc["foreign_changed"]), (False, 1), sc)
+
+    def test_default_value_is_not_the_requested_change(self):
+        sc = self._score({
+            "CommonModules/Sales/Ext/Module.bsl": "Function Total(Val Order, CallOptions = Undefined) Export\n\tReturn 0;\nEndFunction\n"})
+        self.assertFalse(sc["signature_ok"])
+
+
+class CleanupCheckTest(unittest.TestCase):
+    """impact.remove-unused: the unused methods go, the one called through a variable stays, nothing else changes."""
+
+    MODULE = ("Function Old1() Export\n\tReturn 1;\nEndFunction\n\nFunction Used() Export\n\tReturn 2;\nEndFunction\n\n"
+              "Function Old2() Export\n\tReturn 3;\nEndFunction\n")
+    BEFORE = {"CommonModules/Sales/Ext/Module.bsl": MODULE,
+              "Documents/Act/Ext/ObjectModule.bsl":
+                  "Procedure Posting()\n\tModule = Common.CommonModule(\"Sales\");\n\tModule.Used();\nEndProcedure\n"}
+
+    def _score(self, edits: dict) -> dict:
+        import subprocess
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            def write(files):
+                for rel, text in files.items():
+                    f = Path(tmp, rel)
+                    f.parent.mkdir(parents=True, exist_ok=True)
+                    f.write_text(text, encoding="utf-8")
+            write(self.BEFORE)
+            for args in (["init", "-q"], ["add", "-A"], ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "x"]):
+                subprocess.run(["git", "-c", "core.autocrlf=false", *args], cwd=tmp, check=True, capture_output=True)
+            write(edits)
+            inst = {"item": {"module": "Sales", "remove": ["Old1", "Old2"], "keep": "Used"}, "check": {"type": "cleanup"}}
+            return check.score(inst, "", tmp)
+
+    def test_only_the_unused_removed_passes(self):
+        sc = self._score({"CommonModules/Sales/Ext/Module.bsl": "Function Used() Export\n\tReturn 2;\nEndFunction\n"})
+        self.assertTrue(sc["passed"], sc)
+
+    def test_the_method_called_through_a_variable_removed_fails(self):
+        sc = self._score({"CommonModules/Sales/Ext/Module.bsl": "\n"})
+        self.assertEqual((sc["passed"], sc["kept_used"], sc["removed_unused"]), (False, False, 2), sc)
+
+    def test_a_caller_edited_fails(self):
+        sc = self._score({"CommonModules/Sales/Ext/Module.bsl": "Function Used() Export\n\tReturn 2;\nEndFunction\n",
+                          "Documents/Act/Ext/ObjectModule.bsl": "Procedure Posting()\nEndProcedure\n"})
+        self.assertEqual((sc["passed"], sc["other_files_changed"]), (False, ["Documents/Act/Ext/ObjectModule.bsl"]), sc)
+
 
 class SearchGuardTest(unittest.TestCase):
     CWD = str(ROOT / "tests" / "ws")
@@ -271,6 +450,36 @@ class LeakRulesTest(unittest.TestCase):
     def test_private_name_is_reported_by_number(self):
         hits = self.hits("автор: Частное Имя")
         self.assertEqual(hits, ["f:1: private-name #1"])
+
+
+class InterleaveTest(unittest.TestCase):
+    def test_every_round_runs_on_every_slot_before_the_next_round(self):
+        import random
+        from unittest import mock
+        started, order = [], []
+
+        class FakeSlot:
+            def __init__(self, ts, *a):
+                self.name = ts["name"]
+                started.append(self.name)
+
+            def stop(self):
+                started.append("stop " + self.name)
+
+        def todo(slot, insts):
+            return ({"name": slot}, [({"instance": i, "check": {"type": "list"}}, 1, Path(slot) / i) for i in insts])
+
+        plans = [todo("A", ["x", "y"]), todo("B", ["x", "y"]), todo("C", ["y"])]
+        with mock.patch.object(run, "_Slot", FakeSlot), \
+                mock.patch.object(run, "_session", lambda slot, inst, *a: order.append((inst["instance"], slot.name))):
+            run._run_interleaved(plans, "m", {}, "cfg", "55", {"work": "nowhere"}, None, lambda m: None, False,
+                                 random.Random(1))
+        self.assertEqual(started[:3], ["A", "B", "C"])           # all servers up before the first session
+        self.assertEqual(sorted(order), [("x", "A"), ("x", "B"), ("y", "A"), ("y", "B"), ("y", "C")])
+        first = order[0][0]
+        n = sum(1 for i, _ in order if i == first)
+        self.assertTrue(all(i == first for i, _ in order[:n]))   # one round finishes before the next starts
+        self.assertEqual(started[3:], ["stop A", "stop B", "stop C"])
 
 
 if __name__ == "__main__":

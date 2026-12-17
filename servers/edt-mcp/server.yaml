@@ -16,6 +16,9 @@ versions:
                                 "{agent}\\repo\\agent\\ROUTER.md": ".agents/edt-mcp/ROUTER.md",
                                 "{agent}\\repo\\rules": "rules"},
                      skills: true, rules: "{bench}\\servers\\edt-mcp\\readme-claude-md.md"}}
+  # latest release, taken 17.12 for the ERP WE direct-question probe (owner: EDT-MCP only on the last release)
+  "2.31.1": {date: 2026-12-14, url: "https://github.com/DitriXNew/EDT-MCP/releases/download/v2.31.1/MCP-EDT.v2.31.1.zip",
+             sha256: 6a2bfc719a9be9e24e4f8e94717e898d2cda8f9a15fffe47645af7ba489c7705}
 # runs inside a dedicated 1C:EDT 2026.2.2 installation; the plugin serves HTTP
 # port 8790: a dedicated EDT copy for the bench, started with EDT_MCP_PORT=8790, EDT_MCP_AUTO_START=true and
 # EDT_MCP_SEMANTIC_ENABLED=false (without them EDT opens but the plugin does not listen)

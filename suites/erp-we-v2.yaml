@@ -1,0 +1,31 @@
+id: erp-we-v2
+config: erp-we-2.6.3.45
+frozen: [erp-we-v1, erp-we-impact-v1, erp-we-impact-v2]
+# the series for the English-config article: code-index-mcp and feenlace before and after the accepted fixes, set up
+# as in the pilots (README + guard hook). "implicit callers" is left out: in pilot 2 no variant searched at all (0 of 4)
+blocks: [find-2, query-2, regress, impact]
+skip_tasks: [impact.add-parameter-implicit]
+models: [haiku]
+repeats: 3
+seed: 2
+toolsets:
+  - baseline
+  - {toolset: regsorm, version: "1.18.0+readme"}
+  # code-index-mcp 1.19.15 (and its +plus variant) left the set on 17.12 by the owner's decision: before is 1.18.0,
+  # after is 1.20.0, no versions in between; their scored runs stay in the results tree
+  - {toolset: feenlace, version: "1.24.7+hook"}
+  # after: main on the series date (the release 1.25.1 holds 10 of the 36 implemented findings)
+  - {toolset: feenlace, version: "1.25.1+9ec70e3+hook"}
+  # + route rules (with the subscriptions tool), waiting for the index, and the subscription workaround
+  - {toolset: feenlace, version: "1.25.1+9ec70e3+hook+plus"}
+  # the versions cut-off of 17.12 (owner's decision): the latest release of every server, set up as its README says,
+  # no stand helps; unica in the project layout 0.18.0 asks for (sources in src/cf, v8project.yaml)
+  - {toolset: regsorm, version: "1.20.0+readme"}
+  # feenlace: main 1bfee22 of 17.12 instead of 71b8f22 (owner's decision 17.12): three commits later, the
+  # subscriptions tool no longer fails on this configuration (#100); the runs of 71b8f22 stay in the results tree
+  - {toolset: feenlace, version: "1.25.1+1bfee22+hook"}
+  - {toolset: rlm, version: "1.53.0+llm+readme"}
+  - {toolset: unica, version: "0.18.0+readme+fix+src"}
+  # + the daemon owner from the plugin README: without it the symbol search of 0.18.0 fails in every session but the first
+  - {toolset: unica, version: "0.18.0+readme+fix+src+owner"}
+  - {toolset: unica, version: "0.18.0+readme+fix+src+owner+plus"}

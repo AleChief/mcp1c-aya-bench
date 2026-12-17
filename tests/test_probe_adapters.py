@@ -1,0 +1,109 @@
+"""Adapters of the server-only probe: what a reply is scored as. Every case is a scoring mistake made once."""
+import json
+import re
+import sys
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from bench import serverprobe as sp          # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+import fullprobe                             # noqa: E402
+
+TRUTH = [{"file": "CommonModules/Beta/Ext/Module.bsl", "procedure": "First", "line": 2}]
+CALLERS = sp.Question("t", "callers", {"module": "Alpha", "method": "Run"}, TRUTH)
+
+
+class Client:
+    """Returns one prepared text to any call and remembers the arguments."""
+    def __init__(self, text):
+        self.text, self.args = text, None
+
+    def call(self, tool, args, timeout=0):
+        self.args = args
+        return SimpleNamespace(text=self.text, is_error=False, timed_out=False, protocol_error="")
+
+
+def score(kind_id, q, text):
+    a = sp.Answer(tool="x")
+    sp.ASK[(kind_id, q.kind)](q, "default")[2](q, text, a)
+    return a
+
+
+def rlm_reply(target_exact):
+    body = {"callers": [{"file": TRUTH[0]["file"], "caller_name": "First"}], "_meta": {"target_exact": target_exact}, "hint": None}
+    return json.dumps({"stdout": sp.RLM_MARK + json.dumps(body)})
+
+
+class WarnedTest(unittest.TestCase):
+    def test_rlm_rows_found_by_the_bare_name_are_marked(self):
+        self.assertTrue(score("rlm", CALLERS, rlm_reply(False)).warned)
+        self.assertFalse(score("rlm", CALLERS, rlm_reply(True)).warned)
+
+    def test_regsorm_subscriptions_of_a_missing_object(self):
+        q = sp.Question("t", "subscriptions", {"object": "NoSuch"}, [])
+        rows = [{"name": "S", "event": next(iter(sp.WRITE_EVENTS))}]
+        a = score("regsorm", q, json.dumps({"result": {"subscriptions": rows, "complete": False,
+                                                       "warnings": ["source_not_found: Document.NoSuch"]}}))
+        self.assertTrue(a.warned)
+        a = score("regsorm", q, json.dumps({"result": {"subscriptions": rows, "complete": True, "warnings": []}}))
+        self.assertFalse(a.warned)
+        self.assertEqual(a.items, ["S"])
+
+
+class QuestionTest(unittest.TestCase):
+    def test_feenlace_word_question_is_not_a_substring_search(self):
+        _, args, _ = sp.ASK[("feenlace+word", "callers")](CALLERS, "default")
+        self.assertEqual(args["mode"], "regex")
+        self.assertNotIn("\\u", args["query"])          # Go regexp knows \x{0400}, not \u0400
+        rx = re.compile(args["query"].replace("\\x{0400}-\\x{04FF}", "\u0400-\u04ff"))
+        for line, hit in (("Alpha.Run();", True), ("\tRUN (1);", True), ("RunAll();", False), ("PreRun();", False),
+                          ("\u041f\u0440\u0435Run();", False)):
+            self.assertEqual(bool(rx.search(line)), hit, line)
+
+    def test_the_module_is_passed_where_the_tool_takes_it(self):
+        for ask_id in ("rlm", "regsorm+glob", "unica+graph"):
+            _, args, _ = sp.ASK[(ask_id, "callers")](CALLERS, "default")
+            self.assertIn("Alpha", json.dumps(args), ask_id)
+
+
+class VerdictTest(unittest.TestCase):
+    def row(self, cls, **kw):
+        return {"class": cls, "vars": {"module": "Alpha", "method": "Run"}, "args": {"q": "Alpha"}, "tool": "t", "error": "", "raw": "",
+                "truncated": False, "warned": False, "flags": [], "hint": False, "items": 0, "found": 0, "total": 1, **kw}
+
+    def test_rules(self):
+        v = fullprobe.verdict
+        self.assertEqual(v(self.row("callers", items=1, found=1)), "ok")
+        self.assertEqual(v(self.row("callers", items=3)), "WRONG")
+        self.assertEqual(v(self.row("callers", hint=True)), "warned")                      # empty, but explained
+        self.assertEqual(v(self.row("callers", items=3, hint=True)), "WRONG")              # rows with a general hint
+        self.assertEqual(v(self.row("callers", items=3, flags=["partial: true"])), "warned")
+        self.assertEqual(v(self.row("missing.members.near-name", error="Объект 'x' не найден")), "ok")
+        self.assertEqual(v(self.row("missing.members.near-name", error="timeout")), "refused")
+        self.assertEqual(v(self.row("members", error="Объект 'x' не найден")), "refused")
+        self.assertEqual(v(self.row("missing.callers.wrong-module", items=2)), "WRONG")
+        self.assertEqual(v(self.row("missing.callers.wrong-module", items=2, args={"q": "Run"})), "no tool")
+        # no answer at all must not pass for a right "nothing found"
+        for cls in ("callers", "missing.members.near-name"):
+            self.assertEqual(v(self.row(cls, raw='{"code":"task_transport_failed","outcome":"retry"}')), "refused")
+
+
+class SplitCallTest(unittest.TestCase):
+    def test_call_over_two_lines(self):
+        import tempfile
+        from generators import bsl
+        with tempfile.TemporaryDirectory() as d:
+            for m, t in (("Alpha", "Procedure Run() Export\nEndProcedure\n"),
+                         ("Beta", "Procedure A()\n\tAlpha.\n\t\tRun();\nEndProcedure\n\nProcedure B()\n\tAlpha\n\t\t.Run();\nEndProcedure\n"
+                                  "\nProcedure C()\n\tGamma.\n\t\tRun();\nEndProcedure\n")):
+                p = Path(d) / "CommonModules" / m / "Ext" / "Module.bsl"
+                p.parent.mkdir(parents=True)
+                p.write_text(t, encoding="utf-8")
+            got = [(c["procedure"], c["line"], c["form"]) for c in bsl.callers(Path(d), "Alpha", "Run")]
+        self.assertEqual(got, [("A", 3, "qualified"), ("B", 8, "qualified")])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -98,6 +98,36 @@ def _sub_llm_usage(spec: dict, since: str, until: str) -> dict:
     return {"sub_llm_calls": row[0], "sub_llm_in": row[1], "sub_llm_out": row[2], "sub_llm_cache_read": row[3]}
 
 
+def prepare_workspace(s, log) -> None:
+    """Files a server cannot take (``ws_drop``) and stand workarounds (``ws_edit``, line deletions), for the whole
+    server or for one version; each lands in a commit of its own in the variant's workspace."""
+    drop = (s.m.get("ws_drop") or []) + (s.v.get("ws_drop") or [])
+    if drop and env.drop_from_workspace(s.ws, drop):
+        log(f"{s.id} {s.version}: dropped from the workspace: {', '.join(drop)}")
+    edits = s.v.get("ws_edit") or []
+    if edits and env.edit_workspace(s.ws, edits):
+        log(f"{s.id} {s.version}: workspace edited: {', '.join(e['path'] for e in edits)}")
+
+
+def ensure_index(s, mask: str, log, results: Path | None = None) -> None:
+    """Build the server's index (and warm it up) once per workspace; later calls only warm a cold analyzer up."""
+    sid, ver = s.id, s.version
+    if (s.m.get("index") or s.warmup_spec()) and not (s.home / "index.done").exists():
+        secs = (s.index(mask) or 0) if s.m.get("index") else 0
+        if s.warmup_spec():
+            secs += _warmup(s)
+        size = sum(_size(s.ws / d) for d in s.m.get("ignore_in_ws", [])) + _size(s.home)
+        info = {"seconds": round(secs, 1), "bytes": size, "mask": mask}
+        (s.home / "index.done").write_text(json.dumps(info), encoding="utf-8")
+        if results is not None:
+            (results / f"index-{sid}-{ver}.json").write_text(json.dumps(info), encoding="utf-8")
+        log(f"{sid} {ver}: index {secs:.0f} s, {size / 2**20:.0f} MiB")
+    elif s.warmup_spec():
+        # the bench stops a server's daemon after each series, and its analyzer goes cold with it: warm up again,
+        # or the first sessions of the next slot meet a cold provider ("search provider failed")
+        log(f"{sid} {ver}: warm-up {_warmup(s):.0f} s")
+
+
 def prepare(ts: dict, config_id: str, mask: str, log, results: Path | None = None) -> tuple[dict, list, Path]:
     """Start what the toolset needs; return (mcp servers for the agent, Server objects to stop, workspace)."""
     tset = env.manifest("toolsets", ts["toolset"])
@@ -118,28 +148,23 @@ def prepare(ts: dict, config_id: str, mask: str, log, results: Path | None = Non
             from .fetch import fetch_agent
             fetch_agent(sid, ts["version"])  # a plugin may also start the server: needed before the warm-up
         s.export_secrets()
-        if s.m.get("ws_drop"):
-            n = env.drop_from_workspace(s.ws, s.m["ws_drop"])
-            if n:
-                log(f"{sid} {ts['version']}: dropped from the workspace: {', '.join(s.m['ws_drop'])}")
-        fixed = env.restore_mtimes(s.ws, Path(env.config_paths(config_id)[s.m.get("source", "xml")]))
+        prepare_workspace(s, log)
+        fixed = env.restore_mtimes(s.src, Path(env.config_paths(config_id)[s.m.get("source", "xml")]))
         if fixed:
             log(f"{sid} {ts['version']}: restored mtime of {fixed} files")
-        if (s.m.get("index") or s.warmup_spec()) and not (s.home / "index.done").exists():
-            secs = (s.index(mask) or 0) if s.m.get("index") else 0
-            if s.warmup_spec():
-                secs += _warmup(s)
-            size = sum(_size(s.ws / d) for d in s.m.get("ignore_in_ws", [])) + _size(s.home)
-            info = {"seconds": round(secs, 1), "bytes": size, "mask": mask}
-            (s.home / "index.done").write_text(json.dumps(info), encoding="utf-8")
-            if results is not None:
-                (results / f"index-{sid}-{ts['version']}.json").write_text(json.dumps(info), encoding="utf-8")
-            log(f"{sid} {ts['version']}: index {secs:.0f} s, {size / 2**20:.0f} MiB")
-        elif s.warmup_spec():
-            # the bench stops a server's daemon after each series, and its analyzer goes cold with it: warm up again,
-            # or the first sessions of the next slot meet a cold provider ("search provider failed")
-            log(f"{sid} {ts['version']}: warm-up {_warmup(s):.0f} s")
-        s.start_daemon(mask)
+        # a process the server cannot start without (unica's daemon owner) goes up before the warm-up session
+        early = (s.v.get("daemon", s.m.get("daemon")) or {}).get("before_warmup")
+        if early:
+            s.start_daemon(mask)
+        try:
+            ensure_index(s, mask, log, results)
+        except BaseException:
+            if early:
+                s.stop_daemon()
+                s.stop_spawned()
+            raise
+        if not early:
+            s.start_daemon(mask)
         servers[sid] = s.mcp_entry()
         live.append(s)
     return servers, live, live[0].ws
@@ -198,14 +223,20 @@ def agent_setup(live: list) -> dict:
 
 
 def run_suite(suite_path: Path, only_toolset: str | None = None, dry_run: bool = False, limit: int | None = None,
-              only_task: str | None = None, mask: str | None = None) -> None:
+              only_task: str | None = None, mask: str | None = None, interleave: bool = False) -> None:
+    """Sessions slot by slot (one server version at a time), or with ``interleave`` all slots of a model at once:
+    every slot's server is started first, then each (instance, repeat) round runs once on every slot, the slot order
+    shuffled per round. A drift during the series (API latency, a neighbour's load, the time of day) then falls on all
+    variants alike instead of on whichever slot happened to run at that hour."""
     suite = env.load_yaml(suite_path)
     mach = env.machine()
     config_id = suite["config"]
-    frozen = Path(mach["work"]) / "frozen" / suite["frozen"]
-    instances = tasks.load_frozen(frozen)
+    names = suite["frozen"] if isinstance(suite["frozen"], list) else [suite["frozen"]]
+    instances = [i for n in names for i in tasks.load_frozen(Path(mach["work"]) / "frozen" / n)]
     if suite.get("blocks"):
         instances = [i for i in instances if i["block"] in suite["blocks"]]
+    if suite.get("skip_tasks"):   # a task the pilot showed to measure nothing (e.g. the agent never searches)
+        instances = [i for i in instances if i["task"] not in suite["skip_tasks"]]
     results = Path(mach["results"]) / suite["id"]
     results.mkdir(parents=True, exist_ok=True)
     logf = results / "run.log"
@@ -219,10 +250,10 @@ def run_suite(suite_path: Path, only_toolset: str | None = None, dry_run: bool =
     mask = mask or mach["affinity"]["timing"]  # indexing time and server speed are measured: fixed P-cores
     for model_id in suite["models"]:
         model = env.manifest("models", model_id)
+        plans = []
         for ts in expand_suite(suite):
             if only_toolset and slot_name(ts) != only_toolset:
                 continue
-            tset = env.manifest("toolsets", ts["toolset"])
             todo = []
             for inst in instances:
                 for rep in range(1, suite["repeats"] + 1):
@@ -237,68 +268,126 @@ def run_suite(suite_path: Path, only_toolset: str | None = None, dry_run: bool =
             if limit:
                 todo = todo[:limit]
             log(f"{model_id} / {slot_name(ts)}: {len(todo)} sessions")
-            if dry_run:
-                continue
-            servers, live, ws = prepare(ts, config_id, mask, log, results)
-            setup = agent_setup(live)
-            if setup:
-                log(f"agent setup from README: {', '.join(sorted(setup))}")
-            keep = [x for s in live for x in s.m.get("ignore_in_ws", [])]
-            src = Path(env.config_paths(config_id)[live[0].m.get("source", "xml") if live else "xml"])
-            ib = None
-            if any(x[0]["check"]["type"] == "query-result" for x in todo):
-                from .infobase import Infobase
-                ib = Infobase(config_id).__enter__()
-            down = 0  # sessions in a row left unscored because the server was not connected
-            try:
-                for inst, rep, out in todo:
-                    # <work>/pause.flag holds the runner between sessions (another measurement needs a quiet machine)
-                    while (Path(mach["work"]) / "pause.flag").exists():
-                        time.sleep(30)
-                    access = inst.get("access", "read")
-                    builtins = tset["builtins"]["write" if access == "write" else "read"]
-                    attempt = 0
-                    while True:
-                        attempt += 1
-                        t_from = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime())
-                        meta = agent.run_session(inst["prompt"], model["model"], servers, builtins, ws, out,
-                                                 int(inst["budget"]["minutes"] * 60), tset.get("slash_commands", False),
-                                                 setup)
-                        err = _stand_error(meta)
-                        if not err:
-                            break
-                        if access == "write":
-                            env.reset(ws, keep, src)
-                        what, detail, waits = err
-                        if attempt > len(waits):
-                            break
-                        log(f"  {inst['instance']} run{rep}: {what} ({detail}), attempt {attempt}, retry in {waits[attempt - 1]} s")
-                        time.sleep(waits[attempt - 1])
-                    if err:
-                        # no score.json: the next run of the suite picks the session up again
-                        log(f"  {inst['instance']} run{rep}: {what} ({detail}) after {attempt} attempts, left unscored")
-                        down = down + 1 if what.startswith("MCP") else 0
-                        if down >= MCP_DOWN_LIMIT:
-                            raise RuntimeError(f"{slot_name(ts)}: MCP server not connected in {down} sessions in a row, slot stopped")
-                        continue
-                    down = 0
-                    t_to = time.strftime("%Y-%m-%dT%H:%M:%S.999Z", time.gmtime(time.time() + 5))
-                    sc = check.score(inst, meta.get("answer", ""), ws, ib)
-                    for s in live:
-                        if s.v.get("sub_llm"):
-                            sc.update(_sub_llm_usage(s.v["sub_llm"], t_from, t_to))
-                    sc.update({"instance": inst["instance"], "task": inst["task"], "block": inst["block"],
-                               "hard_class": inst["hard_class"], "toolset": ts["toolset"], "version": ts["version"],
-                               "model": model_id, "run": rep, "mask": mask})
-                    if access == "write":
-                        (out / "diff.patch").write_text(env.diff(ws), encoding="utf-8")
-                        env.reset(ws, keep, src)
-                    (out / "score.json").write_text(json.dumps(sc, ensure_ascii=False, indent=1), encoding="utf-8")
-                    log(f"  {inst['instance']} run{rep}: passed={sc['passed']} r={sc.get('recall')} p={sc.get('precision')} {sc.get('reason', '')} "
-                        f"{meta['wall_s']} s, calls={meta['tool_calls']}, out_tok={meta['output_tokens']}")
-            finally:
-                if ib is not None:
-                    ib.__exit__(None, None, None)
-                for s in live:
-                    s.stop_daemon()
-                    s.stop_spawned()
+            plans.append((ts, todo))
+        if dry_run or not plans:
+            continue
+        need_ib = any(x[0]["check"]["type"] == "query-result" for _, todo in plans for x in todo)
+        if interleave:
+            _run_interleaved(plans, model_id, model, config_id, mask, mach, results, log, need_ib,
+                             random.Random(suite.get("seed", 0) + 1))
+        else:
+            for ts, todo in plans:
+                slot = _Slot(ts, config_id, mask, log, results)
+                ib = _open_ib(config_id) if any(x[0]["check"]["type"] == "query-result" for x in todo) else None
+                try:
+                    for inst, rep, out in todo:
+                        _wait_pause(mach)
+                        _session(slot, inst, rep, out, model_id, model, mask, ib, log)
+                finally:
+                    if ib is not None:
+                        ib.__exit__(None, None, None)
+                    slot.stop()
+
+
+class _Slot:
+    """One prepared toolset: its servers running, its workspace, the agent setup its README asks for."""
+
+    def __init__(self, ts: dict, config_id: str, mask: str, log, results: Path):
+        self.ts, self.name = ts, slot_name(ts)
+        self.tset = env.manifest("toolsets", ts["toolset"])
+        self.servers, self.live, self.ws = prepare(ts, config_id, mask, log, results)
+        self.setup = agent_setup(self.live)
+        if self.setup:
+            log(f"{self.name}: agent setup from README: {', '.join(sorted(self.setup))}")
+        self.keep = [x for s in self.live for x in s.m.get("ignore_in_ws", [])]
+        self.src = Path(env.config_paths(config_id)[self.live[0].m.get("source", "xml") if self.live else "xml"])
+        self.code = self.live[0].src if self.live else self.ws   # the sources root inside the workspace
+        self.down = 0  # sessions in a row left unscored because the server was not connected
+
+    def stop(self) -> None:
+        for s in self.live:
+            s.stop_daemon()
+            s.stop_spawned()
+
+
+def _open_ib(config_id: str):
+    from .infobase import Infobase
+    return Infobase(config_id).__enter__()
+
+
+def _wait_pause(mach: dict) -> None:
+    # <work>/pause.flag holds the runner between sessions (another measurement needs a quiet machine)
+    while (Path(mach["work"]) / "pause.flag").exists():
+        time.sleep(30)
+
+
+def _run_interleaved(plans, model_id, model, config_id, mask, mach, results, log, need_ib, rng) -> None:
+    slots, ib = [], None
+    try:
+        for ts, _ in plans:
+            slots.append(_Slot(ts, config_id, mask, log, results))
+        ib = _open_ib(config_id) if need_ib else None
+        # a round = one (instance, repeat); every slot that still needs it runs it once, in a shuffled order
+        todo = {slot.name: {(x[0]["instance"], x[1]): x for x in t} for slot, (_, t) in zip(slots, plans)}
+        rounds = list(dict.fromkeys(k for _, t in plans for k in ((x[0]["instance"], x[1]) for x in t)))
+        rng.shuffle(rounds)
+        log(f"{model_id}: interleaved, {len(slots)} slots, {len(rounds)} rounds")
+        for key in rounds:
+            order = [s for s in slots if key in todo[s.name]]
+            rng.shuffle(order)
+            for slot in order:
+                _wait_pause(mach)
+                inst, rep, out = todo[slot.name][key]
+                _session(slot, inst, rep, out, model_id, model, mask, ib, log)
+    finally:
+        if ib is not None:
+            ib.__exit__(None, None, None)
+        for slot in slots:
+            slot.stop()
+
+
+def _session(slot: _Slot, inst: dict, rep: int, out: Path, model_id: str, model: dict, mask: str, ib, log) -> None:
+    ts, tset, ws = slot.ts, slot.tset, slot.ws
+    access = inst.get("access", "read")
+    builtins = tset["builtins"]["write" if access == "write" else "read"]
+    attempt = 0
+    while True:
+        attempt += 1
+        t_from = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime())
+        meta = agent.run_session(inst["prompt"], model["model"], slot.servers, builtins, ws, out,
+                                 int(inst["budget"]["minutes"] * 60), tset.get("slash_commands", False),
+                                 slot.setup)
+        err = _stand_error(meta)
+        if not err:
+            break
+        if access == "write":
+            env.reset(ws, slot.keep, slot.src, slot.code)
+        what, detail, waits = err
+        if attempt > len(waits):
+            break
+        log(f"  {slot.name} {inst['instance']} run{rep}: {what} ({detail}), attempt {attempt}, "
+            f"retry in {waits[attempt - 1]} s")
+        time.sleep(waits[attempt - 1])
+    if err:
+        # no score.json: the next run of the suite picks the session up again
+        log(f"  {slot.name} {inst['instance']} run{rep}: {what} ({detail}) after {attempt} attempts, left unscored")
+        slot.down = slot.down + 1 if what.startswith("MCP") else 0
+        if slot.down >= MCP_DOWN_LIMIT:
+            raise RuntimeError(f"{slot.name}: MCP server not connected in {slot.down} sessions in a row, slot stopped")
+        return
+    slot.down = 0
+    t_to = time.strftime("%Y-%m-%dT%H:%M:%S.999Z", time.gmtime(time.time() + 5))
+    sc = check.score(inst, meta.get("answer", ""), slot.code, ib)
+    for s in slot.live:
+        if s.v.get("sub_llm"):
+            sc.update(_sub_llm_usage(s.v["sub_llm"], t_from, t_to))
+    sc.update({"instance": inst["instance"], "task": inst["task"], "block": inst["block"],
+               "hard_class": inst["hard_class"], "toolset": ts["toolset"], "version": ts["version"],
+               "model": model_id, "run": rep, "mask": mask})
+    if access == "write":
+        (out / "diff.patch").write_text(env.diff(ws), encoding="utf-8")
+        env.reset(ws, slot.keep, slot.src, slot.code)
+    (out / "score.json").write_text(json.dumps(sc, ensure_ascii=False, indent=1), encoding="utf-8")
+    log(f"  {slot.name} {inst['instance']} run{rep}: passed={sc['passed']} r={sc.get('recall')} "
+        f"p={sc.get('precision')} {sc.get('reason', '')} "
+        f"{meta['wall_s']} s, calls={meta['tool_calls']}, out_tok={meta['output_tokens']}")

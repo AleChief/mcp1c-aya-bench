@@ -1,0 +1,13 @@
+id: erp-we-impact-pilot3
+config: erp-we-2.6.3.45
+frozen: erp-we-impact-v2
+# remove-unused: a cleanup where one listed method is still called, only through a CommonModule("X") variable; run with --task impact.remove-unused
+blocks: [impact]
+models: [haiku]
+repeats: 1
+seed: 1
+toolsets:
+  - {toolset: regsorm, version: "1.18.0+readme"}
+  - {toolset: regsorm, version: "1.19.15+readme"}
+  - {toolset: regsorm, version: "1.18.0+readme+plus"}
+  - {toolset: regsorm, version: "1.19.15+readme+plus"}

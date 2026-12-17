@@ -106,9 +106,11 @@ def _force_remove(func, path, _exc) -> None:
     func(path)
 
 
-def workspace(config_id: str, slot: str, source: str = "xml", ignore: list[str] = ()) -> Path:
+def workspace(config_id: str, slot: str, source: str = "xml", ignore: list[str] = (), subdir: str = "",
+              files: dict[str, str] | None = None) -> Path:
     """A private copy of the configuration sources for one server version (slot), kept as a git repo
-    so that agent edits are reset in seconds and the agent's diff is exact."""
+    so that agent edits are reset in seconds and the agent's diff is exact. ``subdir`` puts the sources below the
+    repository root and ``files`` adds project files there, for servers that want a project layout (unica 0.18)."""
     ws = Path(machine()["workspaces"]) / config_id / slot
     if (ws / ".git").exists():
         if _git(ws, "rev-parse", "-q", "--verify", "HEAD", check=False).strip():
@@ -116,9 +118,11 @@ def workspace(config_id: str, slot: str, source: str = "xml", ignore: list[str] 
         shutil.rmtree(ws / ".git", onexc=_force_remove)  # an earlier attempt died before the first commit: redo it
     src = Path(config_paths(config_id)[source])
     ws.mkdir(parents=True, exist_ok=True)
-    subprocess.run(["robocopy", str(src), str(ws), "/MIR", "/XD", ".git", ".code-index", ".claude",
+    subprocess.run(["robocopy", str(src), str(ws / subdir), "/MIR", "/XD", ".git", ".code-index", ".claude",
                     "/XF", "CLAUDE.md", "/NFL", "/NDL", "/NJH", "/NJS", "/NP", "/MT:4"], capture_output=True)
     (ws / ".gitignore").write_text("\n".join(list(ignore) + [".bench/"]) + "\n", encoding="utf-8")
+    for rel, text in (files or {}).items():
+        (ws / rel).write_text(text, encoding="utf-8")
     _git(ws, "init", "-q")
     _git(ws, "add", "-A")
     _git(ws, "commit", "-q", "-m", "sources")
@@ -134,8 +138,32 @@ def drop_from_workspace(ws: Path, rel_paths: list[str]) -> int:
     return len(present)
 
 
-def reset(ws: Path, keep: list[str] = (), source: Path | None = None) -> None:
-    touched = [x for x in _git(ws, "diff", "--name-only", "-z").split("\0") if x]
+def edit_workspace(ws: Path, edits: list[dict]) -> int:
+    """Delete lines matching ``delete_lines`` (a regex) from files of the workspace baseline, in a commit of their own,
+    so resets between sessions keep the edit. Bytes, BOM and line ends of the remaining lines stay as they were."""
+    import re
+    changed = []
+    for e in edits:
+        f = ws / e["path"]
+        if not f.exists():
+            continue
+        data = f.read_bytes()
+        rx = re.compile(e["delete_lines"].encode("utf-8"))
+        lines = data.splitlines(keepends=True)
+        kept = [x for x in lines if not rx.search(x)]
+        if len(kept) != len(lines):
+            f.write_bytes(b"".join(kept))
+            changed.append(e["path"])
+    if changed:
+        _git(ws, "add", "--", *changed)
+        _git(ws, "commit", "-q", "-m", "bench: edit " + ", ".join(changed))
+    return len(changed)
+
+
+def reset(ws: Path, keep: list[str] = (), source: Path | None = None, code: Path | None = None) -> None:
+    """``code`` is the sources root inside the workspace when it is not the workspace itself (``ws_subdir``)."""
+    code = code or ws
+    touched = [x for x in _git(code, "diff", "--name-only", "--relative", "-z").split("\0") if x]
     for attempt in range(5):  # an IDE behind the server (EDT) may still hold a file it has just saved
         try:
             _git(ws, "reset", "-q", "--hard")  # also drops intent-to-add entries left by diff()
@@ -146,7 +174,7 @@ def reset(ws: Path, keep: list[str] = (), source: Path | None = None) -> None:
             time.sleep(3)
     _git(ws, "clean", "-q", "-fd", *[x for k in keep for x in ("-e", k)])
     if source:
-        restore_mtimes(ws, source, touched)
+        restore_mtimes(code, source, touched)
 
 
 def restore_mtimes(ws: Path, source: Path, rel_paths: list[str] | None = None) -> int:
@@ -168,8 +196,9 @@ def restore_mtimes(ws: Path, source: Path, rel_paths: list[str] | None = None) -
 
 
 def diff(ws: Path) -> str:
+    """The agent's changes below ``ws``, paths relative to it (``ws`` may be the sources root inside a workspace)."""
     _git(ws, "add", "-A", "-N")
-    return _git(ws, "diff")
+    return _git(ws, "diff", "--relative")
 
 
 # --- servers ---------------------------------------------------------------------------------
@@ -192,7 +221,9 @@ class Server:
         self.exe = str(self.bin / built["exe"]) if built.get("exe") else ""
         self.index_exe = str(self.bin / built["index_exe"]) if built.get("index_exe") else self.exe
         self.v = v
-        self.ws = workspace(config_id, f"{server_id}-{version}", self.m.get("source", "xml"), self.m.get("ignore_in_ws", []))
+        self.ws = workspace(config_id, f"{server_id}-{version}", self.m.get("source", "xml"),
+                            self.m.get("ignore_in_ws", []) + v.get("ws_ignore", []), v.get("ws_subdir", ""), v.get("ws_project"))
+        self.src = self.ws / v.get("ws_subdir", "")  # where the configuration sources lie inside the workspace
         self.home = Path(mach["work"]) / "homes" / config_id / f"{server_id}-{version}"
         self.home.mkdir(parents=True, exist_ok=True)
         # files a server's README asks to add to the agent (plugin, rules, hook), per version name
@@ -213,11 +244,15 @@ class Server:
                           env={k: self.fmt(v) for k, v in env.items()})
 
     def start_daemon(self, mask: str, timeout_s: int = 1800) -> None:
-        d = self.m.get("daemon")
+        d = self.v.get("daemon", self.m.get("daemon"))   # a version may bring its own (a stand keeper process)
         if not d:
             return
         for name, text in (d.get("files") or {}).items():
             (self.home / name).write_text(self.fmt(text), encoding="utf-8")
+        if d.get("clean"):   # state a previous, killed, process left behind and the next one trips on; its helper
+            self.stop_spawned()   # processes first (unica's workspace service outlives its daemon by two idle hours)
+        for name in d.get("clean") or []:
+            shutil.rmtree(self.home / name, ignore_errors=True)
         ready = d.get("ready_log") or {}
         log = self.home / ready.get("file", "daemon.log")
         if log.exists():
@@ -252,7 +287,11 @@ class Server:
 
     def stop_daemon(self) -> None:
         if self.daemon is not None:
-            d = self.m["daemon"]
+            d = self.v.get("daemon", self.m.get("daemon"))
+            if d.get("stop") == "kill":   # a process with no stop command of its own: end it with what it started
+                subprocess.run(["taskkill", "/PID", str(self.daemon.pid), "/T", "/F"], capture_output=True)
+                self.stop_spawned()
+                return
             subprocess.run([self.exe, "daemon", "stop"], env={**os.environ, **{k: self.fmt(v) for k, v in d["env"].items()}},
                            capture_output=True, timeout=60)
             try:
@@ -292,7 +331,8 @@ class Server:
         mark = self.v.get("spawned_cmdline") or self.m.get("spawned_cmdline")
         if not mark:
             return 0
-        needle = self.fmt(mark).replace("'", "''")
+        # as a directory: "...+src" must not match the processes of the slot "...+src+owner"
+        needle = (self.fmt(mark).rstrip("\\") + "\\").replace("'", "''")
         ps = ("$n=0; Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -and $_.CommandLine.Contains('" + needle +
               "') } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue; $n++ }; $n")
         out = subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, text=True).stdout.strip()
