@@ -442,7 +442,8 @@ def _edt_members(q, repo):
         # full view: header attributes are the rows of the "### Attributes" table; each tabular section is a
         # "#### Name" heading under "### Tabular Sections", with tables of its own that are not members
         got, sec = [], None
-        for line in text.splitlines():
+        lines = text.splitlines()
+        for k, line in enumerate(lines):
             t = line.strip()
             h3 = re.match(r"###\s+(.+?)\s*$", t) if not t.startswith("####") else None
             if h3:
@@ -454,8 +455,10 @@ def _edt_members(q, repo):
                 if h4:
                     got.append(h4.group(1).strip("`"))
             elif sec == "a" and t.startswith("|"):
+                # the header row is the one followed by the |---| separator; an attribute may be called "Name"
+                nxt = lines[k + 1].strip() if k + 1 < len(lines) else ""
                 cells = [c.strip().strip("`") for c in t[1:-1].split("|")]
-                if cells and cells[0] and not set(cells[0]) <= set("-: ") and cells[0] not in ("Name", "Имя"):
+                if cells and cells[0] and not set(cells[0]) <= set("-: ") and not re.match(r"^\|[\s|:-]+\|$", nxt):
                     got.append(cells[0])
         _score_set(a, set(q.truth), got)
     return ("get_metadata_details", {"projectName": EDT_PROJECT, "objectFqns": [f"{q.vars['kind']}.{_spelled(q)}"], "full": True},

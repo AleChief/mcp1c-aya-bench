@@ -119,10 +119,10 @@ class EmbeddedResourceTest(unittest.TestCase):
 
 class EdtMembersTest(unittest.TestCase):
     def test_tabular_sections_are_headings_and_their_tables_are_not_members(self):
-        q = sp.Question("t", "members", {"kind": "Catalog", "name": "X"}, ["A1", "A2", "TS"])
+        q = sp.Question("t", "members", {"kind": "Catalog", "name": "X"}, ["A1", "Name", "TS"])
         tool, args, score = sp._edt_members(q, "default")
         text = ("### StandardAttributes\n| Name | Synonym |\n|---|---|\n| Code | - |\n"
-                "### Attributes\n| Name | Synonym |\n|---|---|\n| A1 | a |\n| A2 | b |\n"
+                "### Attributes\n| Name | Synonym |\n|---|---|\n| A1 | a |\n| Name | b |\n"
                 "### Tabular Sections\n#### TS\n| Property | Value |\n| Name | TS |\n| Name | Synonym |\n| Col | c |\n"
                 "### Forms\n| Name |\n| ItemForm |\n")
         a = sp.Answer(tool=tool)
