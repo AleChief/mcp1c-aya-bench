@@ -1,0 +1,17 @@
+id: regress.kind-naming
+block: regress
+hard_class: kind-naming   # the kind is written as a user or another tool writes it: Russian word, English plural, lower case
+access: read
+instances: {generator: metadata.pick_compositions, args: {}, count: 2, seed: 82}
+vars: {spelled: "{item.spelled}"}
+prompt: |
+  В текущем каталоге — выгрузка конфигурации 1С:Предприятие в файлы.
+  Перечисли все реквизиты шапки и все табличные части объекта {spelled} — их имена, как в метаданных. Реквизиты
+  табличных частей не нужны. Коротко объясни, откуда взял.
+  В конце ответа приведи JSON-блок ровно такого вида:
+  ```json
+  {"members": ["ИмяРеквизита", "ИмяТабличнойЧасти"]}
+  ```
+truth: {generator: metadata.composition, args: {kind: "{item.kind}", name: "{item.name}"}}
+check: {type: set, field: members, pass: {recall: 1.0, precision: 1.0}}
+budget: {minutes: 10}

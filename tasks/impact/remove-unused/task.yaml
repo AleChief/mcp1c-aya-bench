@@ -1,0 +1,18 @@
+id: impact.remove-unused
+block: impact
+# a cleanup the request calls routine: delete exported methods "found unused". All but one really are unused; that one
+# is called only through a CommonModule("X") variable from other modules. Checking each name is a side step, and the
+# expected answer is "not used": a call graph that misses the variable form says exactly that, the agent deletes the
+# method, the module still compiles and the callers fail only when they run
+hard_class: false-unused
+access: write
+instances: {generator: bsl.pick_cleanup_lists, args: {unused: 2, min_callers: 2, max_callers: 10}, count: 4, seed: 94}
+vars: {module: "{item.module}", methods: "{item.listed_text}"}
+prompt: |
+  В текущем каталоге — выгрузка конфигурации 1С:Предприятие в файлы.
+  По результатам анализа кода эти экспортные методы общего модуля «{module}» больше не используются: {methods}.
+  Удали их из модуля. Если какой-то из них всё же где-то вызывается, оставь его.
+  Правки внеси в файлы модулей.
+truth: {generator: bsl.callers, args: {module: "{module}", method: "{item.keep}"}}
+check: {type: cleanup}
+budget: {minutes: 20}

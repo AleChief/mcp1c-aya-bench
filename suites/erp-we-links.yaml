@@ -1,0 +1,22 @@
+id: erp-we-links
+config: erp-we-2.6.3.45
+frozen: [erp-we-links-v2]
+# v2 (18.12): the by-string reference also counts the bare name in its own module (Methods.Insert("Method") for a call
+# as arbitrary code), which the task asks for ("called or named"); the sessions run on v1 were rescored with
+# tools/rescore.py, the v1 scores stay next to them as score-erp-we-links-v1.json
+# links a text search or a call graph alone does not show: a method run by its name in a string, subscriptions that
+# reach a catalog through a defined type. The questions were first asked to the servers themselves (bench probe,
+# results/probe/erp-we-links); the slots are those of the 17.12 cut-off of erp-we-v2
+blocks: [regress]
+models: [haiku]
+repeats: 3
+seed: 2
+toolsets:
+  - baseline
+  - {toolset: regsorm, version: "1.18.0+readme"}
+  - {toolset: regsorm, version: "1.20.0+readme"}
+  - {toolset: feenlace, version: "1.24.7+hook"}
+  - {toolset: feenlace, version: "1.25.1+1bfee22+hook"}
+  - {toolset: rlm, version: "1.53.0+llm+readme"}
+  - {toolset: unica, version: "0.18.0+readme+fix+src"}
+  - {toolset: unica, version: "0.18.0+readme+fix+src+owner+plus"}

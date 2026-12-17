@@ -1,0 +1,22 @@
+id: impact.add-parameter-implicit
+block: impact
+# the request names one call, the place of the new logic; the other calls are not mentioned at all, as in a real
+# request "pass this flag from here". A required parameter breaks every other call: a qualified call fails the module
+# check, a call through a CommonModule("X") variable fails only when it runs. The agent has to find the other calls
+# on its own, as a side step of the edit it was asked for, and that is where a call graph that misses the variable
+# form leaves them one argument short
+hard_class: implicit-callers
+access: write
+instances: {generator: bsl.pick_signature_changes_main, args: {param: CallOptions, need_form: variable, min_form: 2,
+            min_callers: 4, max_callers: 15, sample: 20000}, count: 4, seed: 93}
+vars: {module: "{item.module}", method: "{item.method}", param: CallOptions, main_file: "{item.main_file}",
+       main_procedure: "{item.main_procedure}", main_value: "True"}
+prompt: |
+  В текущем каталоге — выгрузка конфигурации 1С:Предприятие в файлы.
+  В процедуре «{main_procedure}» (файл {main_file}) вызов «{module}.{method}» должен передавать признак «{param}».
+  Добавь в экспортный метод «{method}» общего модуля «{module}» последним параметр «{param}» без значения
+  по умолчанию, в теле метода его пока не используй, а в этом вызове передай в него True.
+  Правки внеси в файлы модулей.
+truth: {generator: bsl.callers, args: {module: "{module}", method: "{method}"}}
+check: {type: call-sites, main_values: ["True", "Истина"]}
+budget: {minutes: 20}

@@ -3,8 +3,8 @@ block: find-2
 hard_class: callers-namesakes   # the method name is exported by several common modules; calls also via a variable
 access: read
 instances:
-  - {generator: bsl.pick_methods, args: {min_namesakes: 3, need_form: variable, min_callers: 3, max_callers: 15, sample: 6000}, count: 2, seed: 61}
-  - {generator: bsl.pick_methods, args: {min_namesakes: 3, min_callers: 3, max_callers: 15, sample: 6000}, count: 1, seed: 62}
+  - {generator: bsl.pick_methods, args: {min_namesakes: 3, need_form: variable, min_callers: 3, max_callers: 15, sample: 6000}, count: 2, count_by_config: {erp-we-2.6.3.45: 1}, seed: 61}
+  - {generator: bsl.pick_methods, args: {min_namesakes: 3, min_callers: 3, max_callers: 15, sample: 6000}, count: 1, count_by_config: {erp-we-2.6.3.45: 1}, seed: 62}
 vars: {module: "{item.module}", method: "{item.method}"}
 prompt: |
   В текущем каталоге — выгрузка конфигурации 1С:Предприятие в файлы.

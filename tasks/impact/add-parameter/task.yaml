@@ -1,0 +1,18 @@
+id: impact.add-parameter
+block: impact
+# the search for callers is a step of an edit, not the question: nothing in the prompt asks for completeness or names
+# the call forms. Some calls go through a variable bound by CommonModule("X"): a list of callers that misses them
+# leaves those calls one argument short, the module still compiles and the error shows up only when the call runs
+hard_class: callers-via-variable
+access: write
+instances: {generator: bsl.pick_signature_changes, args: {param: CallOptions, need_form: variable, min_form: 2, min_callers: 4,
+            max_callers: 15, sample: 6000}, count: 4, seed: 91}
+vars: {module: "{item.module}", method: "{item.method}", param: CallOptions}
+prompt: |
+  В текущем каталоге — выгрузка конфигурации 1С:Предприятие в файлы.
+  В экспортный метод «{method}» общего модуля «{module}» добавь последним новый параметр «{param}» без значения
+  по умолчанию; в теле метода его пока не используй. Там, где метод вызывается, передай в этот параметр
+  неопределённое значение. Остальной код не меняй. Правки внеси в файлы модулей.
+truth: {generator: bsl.callers, args: {module: "{module}", method: "{method}"}}
+check: {type: call-sites}
+budget: {minutes: 20}

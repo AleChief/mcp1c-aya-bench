@@ -241,6 +241,38 @@ def subscriptions_for(root: Path, kind: str, name: str, events: tuple[str, ...] 
 
 # --- attribute synonyms (Configurator XML): what a user calls a field ---------------------------
 
+# Synonyms are read in the language of the configuration (configs/<id>.yaml `language`); freezing sets it.
+LANG = "ru"
+
+
+def set_language(lang: str) -> None:
+    global LANG
+    LANG = lang or "ru"
+
+
+# Full names of metadata objects as an English-script infobase reports them -> the Russian form the generators
+# use (the query language accepts both, so queries built from either run in any configuration).
+RU_KIND_BY_EN = {"Catalog": "Справочник", "Document": "Документ", "InformationRegister": "РегистрСведений",
+                 "AccumulationRegister": "РегистрНакопления", "AccountingRegister": "РегистрБухгалтерии",
+                 "CalculationRegister": "РегистрРасчета", "ChartOfCharacteristicTypes": "ПланВидовХарактеристик",
+                 "ChartOfAccounts": "ПланСчетов", "ChartOfCalculationTypes": "ПланВидовРасчета",
+                 "ExchangePlan": "ПланОбмена", "BusinessProcess": "БизнесПроцесс", "Task": "Задача",
+                 "Enum": "Перечисление", "DocumentJournal": "ЖурналДокументов", "Constant": "Константа"}
+RU_VIRTUAL_BY_EN = {"SliceLast": "СрезПоследних", "SliceFirst": "СрезПервых", "Balance": "Остатки",
+                    "Turnovers": "Обороты", "BalanceAndTurnovers": "ОстаткиИОбороты"}
+
+
+def ru_full_name(name: str) -> str:
+    """'Catalog.Products' -> 'Справочник.Products', 'InformationRegister.X.SliceLast' -> 'РегистрСведений.X.СрезПоследних';
+    names already in Russian form and anything else are returned as is."""
+    parts = name.split(".")
+    if len(parts) >= 2 and parts[0] in RU_KIND_BY_EN:
+        parts[0] = RU_KIND_BY_EN[parts[0]]
+        if len(parts) >= 3:
+            parts[2] = RU_VIRTUAL_BY_EN.get(parts[2], parts[2])
+    return ".".join(parts)
+
+
 KIND_BY_RU = {"Справочник": "Catalog", "Документ": "Document", "ПланВидовХарактеристик": "ChartOfCharacteristicTypes",
               "ПланСчетов": "ChartOfAccounts", "ПланОбмена": "ExchangePlan", "БизнесПроцесс": "BusinessProcess",
               "Задача": "Task"}
@@ -255,8 +287,9 @@ def _synonym(props: ET.Element, lang: str) -> str:
     return ""
 
 
-def attributes(root: Path, full_name: str, lang: str = "ru") -> list[dict]:
+def attributes(root: Path, full_name: str, lang: str | None = None) -> list[dict]:
     """Header attributes of 'Справочник.X' / 'Catalog.X': [{name, synonym, types}]."""
+    lang = lang or LANG
     kind_word, name = full_name.split(".", 1)
     kind = KIND_BY_RU.get(kind_word) or KIND_BY_EN.get(kind_word)
     if kind is None or kind not in FOLDERS or detect_format(Path(root)) != "xml":
@@ -292,8 +325,12 @@ def ref_object(xml_type: str) -> str:
     return f"{REF_TYPE_RU[kind]}.{name}" if kind in REF_TYPE_RU and name else ""
 
 
-@lru_cache(maxsize=2)
-def info_registers(root: str, lang: str = "ru") -> list[dict]:
+def info_registers(root: str, lang: str | None = None) -> list[dict]:
+    return _info_registers(root, lang or LANG)
+
+
+@lru_cache(maxsize=4)
+def _info_registers(root: str, lang: str) -> list[dict]:
     """[{name, synonym, periodic, dimensions, resources}] of information registers (XML dump only)."""
     out = []
     for p in sorted((Path(root) / "InformationRegisters").glob("*.xml")):
@@ -317,8 +354,9 @@ FOLDER_BY_RU = {"Справочник": "Catalogs", "Документ": "Documen
                 "Перечисление": "Enums", "ЖурналДокументов": "DocumentJournals", "Константа": "Constants"}
 
 
-def object_synonym(root: Path, full_name: str, lang: str = "ru") -> str:
+def object_synonym(root: Path, full_name: str, lang: str | None = None) -> str:
     """'РегистрСведений.X' or 'РегистрСведений.X.СрезПоследних' -> synonym of X ('' if unknown)."""
+    lang = lang or LANG
     parts = full_name.split(".")
     folder = FOLDER_BY_RU.get(parts[0])
     if folder is None or len(parts) < 2:
@@ -328,3 +366,58 @@ def object_synonym(root: Path, full_name: str, lang: str = "ru") -> str:
         return ""
     obj = next(iter(ET.parse(path).getroot()))
     return _synonym(_child(obj, "Properties"), lang)
+
+
+# --- object composition, the kind named the way a user or another tool writes it ------------------------------
+
+SPELLINGS = ("ru-word", "en-plural", "en-lower")
+KIND_RU_WORD = {"Catalog": "справочник", "Document": "документ"}
+
+
+def composition(root: Path, kind: str, name: str) -> list[str]:
+    """Names of the header attributes and tabular sections of an object (XML dump)."""
+    path = Path(root) / FOLDERS[kind] / f"{name}.xml"
+    obj = next(iter(ET.parse(path).getroot()))
+    co = _child(obj, "ChildObjects")
+    out = []
+    for el in (co if co is not None else []):
+        if _local(el.tag) in ("Attribute", "TabularSection"):
+            out.append((_child(_child(el, "Properties"), "Name").text or "").strip())
+    return sorted(out)
+
+
+def pick_compositions(root: Path, count: int, seed: int, kinds: tuple[str, ...] = ("Catalog", "Document"),
+                      min_members: int = 4, max_members: int = 25) -> list[dict]:
+    """Objects with a moderate number of attributes and tabular sections; each gets one spelling of its kind in turn:
+    'справочник «X»', 'Catalogs.X', 'catalog x'. Item: {kind, name, spelled}."""
+    rnd = random.Random(seed)
+    cands = []
+    for kind in kinds:
+        for name in list_objects(root, kind):
+            if name.lower().startswith(("delete", "удалить")):
+                continue
+            n = len(composition(root, kind, name))
+            if min_members <= n <= max_members:
+                cands.append((kind, name))
+    picked = sorted(rnd.sample(cands, min(count, len(cands))))
+    out = []
+    for i, (kind, name) in enumerate(picked):
+        style = SPELLINGS[(i + seed) % len(SPELLINGS)]
+        spelled = {"ru-word": f"{KIND_RU_WORD[kind]} «{name}»", "en-plural": f"{FOLDERS[kind]}.{name}",
+                   "en-lower": f"{kind.lower()} {name.lower()}"}[style]
+        out.append({"kind": kind, "name": name, "spelled": spelled, "style": style})
+    return out
+
+
+def pick_objects_via_defined_type(root: Path, kind: str, count: int, seed: int, min_defined: int = 2) -> list[str]:
+    """Objects that at least min_defined write subscriptions reach only through a defined type: the object's name
+    is not in the subscription's file at all."""
+    names = list_objects(root, kind)
+    random.Random(seed).shuffle(names)
+    out = []
+    for name in names:
+        if sum(s["how"] == "defined-type" for s in subscriptions_for(root, kind, name)) >= min_defined:
+            out.append(name)
+        if len(out) == count:
+            break
+    return sorted(out)

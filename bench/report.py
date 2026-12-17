@@ -14,6 +14,8 @@ def load(suite_id: str) -> list[dict]:
     root = Path(env.machine()["results"]) / suite_id
     rows = []
     for sc in sorted(root.glob("*/*/*/run*/score.json")):
+        if any(part.startswith("_") for part in sc.relative_to(root).parts):
+            continue  # _superseded/<reason>/...: runs set aside after a stand defect, kept for the record only
         meta_p = sc.with_name("meta.json")
         s = json.loads(sc.read_text(encoding="utf-8"))
         m = json.loads(meta_p.read_text(encoding="utf-8")) if meta_p.exists() else {}

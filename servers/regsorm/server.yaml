@@ -7,6 +7,17 @@ versions:
               sha256: a141cd751904f3c2def94a9f3c823aa989735a3df4ab641f34a5a010d710b4eb, exe: bsl-indexer.exe}
   "1.19.15": {date: 2026-12-10, url: "https://github.com/Regsorm/code-index-mcp/releases/download/v1.19.15/bsl-indexer-windows-x64.zip",
               sha256: 0e8086354df31611072c119cadc252648c3614f452deef48a6449845a1e152ff, exe: bsl-indexer.exe}
+  # after the issues of the 16.12 series (#88 callers through a module variable, #89 event names as in the XML): the author
+  # asked for a re-measure on ERP WE; outside the frozen article and series
+  "1.19.16": {date: 2026-12-16, url: "https://github.com/Regsorm/code-index-mcp/releases/download/v1.19.16/bsl-indexer-windows-x64.zip",
+              sha256: e051702175f9e3f5887d12b0906fd6f79b52634aef703ce99a73cb3ea4e6e17a, exe: bsl-indexer.exe}
+  # 16.12 late evening: closes the six issues of the day (#90 callee_path_glob, #91 source_not_found, #92, #93, #94,
+  # #95 include_xml)
+  # released after the article cut-off; only to answer #102-#105 with numbers, not in any suite
+  "1.20.3":  {date: 2026-12-17, url: "https://github.com/Regsorm/code-index-mcp/releases/download/v1.20.3/bsl-indexer-windows-x64.zip",
+              sha256: b8411f43721b53b69580e6d0a45607c6e30a4bcb7db6a0d801780b92dbcb4e62, exe: bsl-indexer.exe}
+  "1.20.0":  {date: 2026-12-16, url: "https://github.com/Regsorm/code-index-mcp/releases/download/v1.20.0/bsl-indexer-windows-x64.zip",
+              sha256: b85c6511b426a265449dcc11b06a361b6d49fe0d1a68f2142e90f3228a90023c, exe: bsl-indexer.exe}
   # as the README recommends for Claude Code: the optional code-index-guard hook from the same release (PreToolUse:
   # denies plain reading where the index serves the file; SessionStart --list-roots: index roots in the context);
   # its config points at this slot's daemon.toml; hooks come from a session settings file (--settings)
@@ -24,6 +35,66 @@ versions:
                       hooks: {PreToolUse: [{matcher: "Read|Grep|Glob|Bash|PowerShell",
                                              hooks: [{type: command, command: "{agent_fwd}/guard/code-index-guard.exe", timeout: 10}]}],
                               SessionStart: [{hooks: [{type: command, command: "{agent_fwd}/guard/code-index-guard.exe --list-roots", timeout: 10}]}]}}}
+  # the bench's proposals on top of the README setup: a task-to-tool rules block (agent-rules-plus.md) and the same route
+  # as MCP instructions at connection (tools/mcp_instructions.py; the server sends none); tables mark it "+ маршрут"
+  "1.19.15+readme+plus": {date: 2026-12-10, label: "1.19.15 + гард + маршрут", same_build_as: "1.19.15",
+              agent: {files: [{url: "https://github.com/Regsorm/code-index-mcp/releases/download/v1.19.15/code-index-guard-windows-x64.zip",
+                                sha256: 83325e21ce4c103a538f439e8024e4b1a2858503a36397afca341ad3a70d8c7f, extract: guard}],
+                      config: {"{agent}\\guard\\code-index-guard.toml": "daemon_toml = \"{home_fwd}/daemon.toml\"\n"},
+                      hooks: {PreToolUse: [{matcher: "Read|Grep|Glob|Bash|PowerShell",
+                                             hooks: [{type: command, command: "{agent_fwd}/guard/code-index-guard.exe", timeout: 10}]}],
+                              SessionStart: [{hooks: [{type: command, command: "{agent_fwd}/guard/code-index-guard.exe --list-roots", timeout: 10}]}]},
+                      rules: "{bench}\\servers\\regsorm\\agent-rules-plus.md"},
+              mcp: {command: [python, "{bench}\\tools\\mcp_instructions.py", "{bench}\\servers\\regsorm\\instructions-plus.md",
+                              "{exe}", serve, --path, "{ws}"], env: {CODE_INDEX_HOME: "{home}"}}}
+  # stand workaround (owner's decision 16.12): get_callers cannot filter by the called method's module, the call graph
+  # can - the route sends the callers question of a common-module method to bsl_sql over proc_call_graph
+  "1.19.15+readme+plus+target": {date: 2026-12-10, label: "1.19.15 + гард + маршрут + отбор по модулю", same_build_as: "1.19.15",
+              agent: {files: [{url: "https://github.com/Regsorm/code-index-mcp/releases/download/v1.19.15/code-index-guard-windows-x64.zip",
+                                sha256: 83325e21ce4c103a538f439e8024e4b1a2858503a36397afca341ad3a70d8c7f, extract: guard}],
+                      config: {"{agent}\\guard\\code-index-guard.toml": "daemon_toml = \"{home_fwd}/daemon.toml\"\n"},
+                      hooks: {PreToolUse: [{matcher: "Read|Grep|Glob|Bash|PowerShell",
+                                             hooks: [{type: command, command: "{agent_fwd}/guard/code-index-guard.exe", timeout: 10}]}],
+                              SessionStart: [{hooks: [{type: command, command: "{agent_fwd}/guard/code-index-guard.exe --list-roots", timeout: 10}]}]},
+                      rules: "{bench}\\servers\\regsorm\\agent-rules-plus-target.md"},
+              mcp: {command: [python, "{bench}\\tools\\mcp_instructions.py", "{bench}\\servers\\regsorm\\instructions-plus-target.md",
+                              "{exe}", serve, --path, "{ws}"], env: {CODE_INDEX_HOME: "{home}"}}}
+  # 16.12: the owner takes new releases as they come - the same two setups on 1.19.16
+  "1.19.16+readme": {date: 2026-12-16, label: "1.19.16 + гард", same_build_as: "1.19.16",
+              agent: {files: [{url: "https://github.com/Regsorm/code-index-mcp/releases/download/v1.19.16/code-index-guard-windows-x64.zip",
+                                sha256: d813fcaf01fc67708c74af676a1463f77931da5052ae917a04f0f8005c4b6ad1, extract: guard}],
+                      config: {"{agent}\\guard\\code-index-guard.toml": "daemon_toml = \"{home_fwd}/daemon.toml\"\n"},
+                      hooks: {PreToolUse: [{matcher: "Read|Grep|Glob|Bash|PowerShell",
+                                             hooks: [{type: command, command: "{agent_fwd}/guard/code-index-guard.exe", timeout: 10}]}],
+                              SessionStart: [{hooks: [{type: command, command: "{agent_fwd}/guard/code-index-guard.exe --list-roots", timeout: 10}]}]}}}
+  "1.19.16+readme+plus+target": {date: 2026-12-16, label: "1.19.16 + гард + маршрут + отбор по модулю", same_build_as: "1.19.16",
+              agent: {files: [{url: "https://github.com/Regsorm/code-index-mcp/releases/download/v1.19.16/code-index-guard-windows-x64.zip",
+                                sha256: d813fcaf01fc67708c74af676a1463f77931da5052ae917a04f0f8005c4b6ad1, extract: guard}],
+                      config: {"{agent}\\guard\\code-index-guard.toml": "daemon_toml = \"{home_fwd}/daemon.toml\"\n"},
+                      hooks: {PreToolUse: [{matcher: "Read|Grep|Glob|Bash|PowerShell",
+                                             hooks: [{type: command, command: "{agent_fwd}/guard/code-index-guard.exe", timeout: 10}]}],
+                              SessionStart: [{hooks: [{type: command, command: "{agent_fwd}/guard/code-index-guard.exe --list-roots", timeout: 10}]}]},
+                      rules: "{bench}\\servers\\regsorm\\agent-rules-plus-target.md"},
+              mcp: {command: [python, "{bench}\\tools\\mcp_instructions.py", "{bench}\\servers\\regsorm\\instructions-plus-target.md",
+                              "{exe}", serve, --path, "{ws}"], env: {CODE_INDEX_HOME: "{home}"}}}
+  "1.20.0+readme": {date: 2026-12-16, label: "1.20.0 + гард", same_build_as: "1.20.0",
+              agent: {files: [{url: "https://github.com/Regsorm/code-index-mcp/releases/download/v1.20.0/code-index-guard-windows-x64.zip",
+                                sha256: 7cc3b744206bc35752800ff6d2e99291c94c647a49c9bad066e708f19e2a6810, extract: guard}],
+                      config: {"{agent}\\guard\\code-index-guard.toml": "daemon_toml = \"{home_fwd}/daemon.toml\"\n"},
+                      hooks: {PreToolUse: [{matcher: "Read|Grep|Glob|Bash|PowerShell",
+                                             hooks: [{type: command, command: "{agent_fwd}/guard/code-index-guard.exe", timeout: 10}]}],
+                              SessionStart: [{hooks: [{type: command, command: "{agent_fwd}/guard/code-index-guard.exe --list-roots", timeout: 10}]}]}}}
+  # the same route on the release before the call-graph fixes: does an agent told to trust get_callers inherit its gaps
+  "1.18.0+readme+plus": {date: 2026-11-26, label: "1.18.0 + гард + маршрут", same_build_as: "1.18.0",
+              agent: {files: [{url: "https://github.com/Regsorm/code-index-mcp/releases/download/v1.18.0/code-index-guard-windows-x64.zip",
+                                sha256: e9bc3b4982229c74efbbb42e3f48bfaf78a750534962a9810bb1ebab56c6d1ef, extract: guard}],
+                      config: {"{agent}\\guard\\code-index-guard.toml": "daemon_toml = \"{home_fwd}/daemon.toml\"\n"},
+                      hooks: {PreToolUse: [{matcher: "Read|Grep|Glob|Bash|PowerShell",
+                                             hooks: [{type: command, command: "{agent_fwd}/guard/code-index-guard.exe", timeout: 10}]}],
+                              SessionStart: [{hooks: [{type: command, command: "{agent_fwd}/guard/code-index-guard.exe --list-roots", timeout: 10}]}]},
+                      rules: "{bench}\\servers\\regsorm\\agent-rules-plus.md"},
+              mcp: {command: [python, "{bench}\\tools\\mcp_instructions.py", "{bench}\\servers\\regsorm\\instructions-plus.md",
+                              "{exe}", serve, --path, "{ws}"], env: {CODE_INDEX_HOME: "{home}"}}}
 # index lives in {ws}/.code-index; the daemon (one per CODE_INDEX_HOME) serves `serve` sessions
 index: ["{exe}", "index", "{ws}", "--force"]
 daemon:

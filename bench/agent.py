@@ -88,6 +88,7 @@ def parse_transcript(lines: list[str]) -> dict:
     errors = 0
     result: dict = {}
     answers: list[str] = []
+    texts: list[str] = []      # the assistant's own text blocks, in order
     models: Counter = Counter()
     not_connected: list[str] = []
     client_version = None
@@ -104,6 +105,8 @@ def parse_transcript(lines: list[str]) -> dict:
         if ev.get("type") == "assistant":
             models[msg.get("model") or "?"] += 1
             for block in msg.get("content") or []:
+                if isinstance(block, dict) and block.get("type") == "text" and block.get("text"):
+                    texts.append(block["text"])
                 if isinstance(block, dict) and block.get("type") == "tool_use":
                     calls.append((block.get("name", ""), json.dumps(block.get("input"), ensure_ascii=False, sort_keys=True)))
         elif ev.get("type") == "user":
@@ -116,6 +119,16 @@ def parse_transcript(lines: list[str]) -> dict:
                 answers.append(ev["result"])
     usage = result.get("usage") or {}
     repeats = Counter(calls)
+    answer = "\n\n".join(answers)  # more than one result: a later turn must not hide the answer
+    # the agent may give the JSON in an earlier message and end with "the list is above": the final result then has
+    # no JSON, and the checker would score an answer that was in fact given. Put the last earlier message with JSON
+    # in front, so the final answer still wins when it has its own JSON.
+    from .check import last_json
+    earlier = None
+    if answer and last_json(answer) is None:
+        earlier = next((t for t in reversed(texts) if t.strip() not in answer and last_json(t) is not None), None)
+        if earlier:
+            answer = earlier + "\n\n" + answer
     return {
         "finished": bool(result),
         "is_error": result.get("is_error"),
@@ -124,7 +137,8 @@ def parse_transcript(lines: list[str]) -> dict:
         # MCP servers that were not connected when the session began ("failed", "pending"): the agent worked without them
         "mcp_not_connected": not_connected or None,
         "client_version": client_version,
-        "answer": "\n\n".join(answers),  # more than one result: a later turn must not hide the answer
+        "answer": answer,
+        "answer_from_earlier_message": bool(earlier) or None,
         "num_turns": result.get("num_turns"),
         "duration_ms": result.get("duration_ms"),
         "cost_usd_reported": result.get("total_cost_usd"),

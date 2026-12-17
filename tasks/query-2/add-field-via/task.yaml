@@ -2,8 +2,8 @@ id: query-2.add-field-via
 block: query-2
 hard_class: name-spelling   # level 2 (a query may also serve a level-1 template): the field is two references away, every hop named by its synonym
 access: write
-configs: [bp-3.0.210.11]
-instances: {generator: queries.pick_add_field, args: {depth: 2, scan: 900, allow_reuse: true}, count: 3, seed: 71}
+configs: [bp-3.0.210.11, erp-we-2.6.3.45]
+instances: {generator: queries.pick_add_field, args: {depth: 2, scan: 900, allow_reuse: true}, count: 3, count_by_config: {erp-we-2.6.3.45: 2}, seed: 71}
 vars: {module: "{item.module_title}", procedure: "{item.procedure}", column: "{item.column}", synonym: "{item.synonym}",
        via: "{item.via}", alias: "{item.alias}"}
 prompt: |
