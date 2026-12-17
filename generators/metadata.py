@@ -407,3 +407,17 @@ def pick_compositions(root: Path, count: int, seed: int, kinds: tuple[str, ...] 
                    "en-lower": f"{kind.lower()} {name.lower()}"}[style]
         out.append({"kind": kind, "name": name, "spelled": spelled, "style": style})
     return out
+
+
+def pick_objects_via_defined_type(root: Path, kind: str, count: int, seed: int, min_defined: int = 2) -> list[str]:
+    """Objects that at least min_defined write subscriptions reach only through a defined type: the object's name
+    is not in the subscription's file at all."""
+    names = list_objects(root, kind)
+    random.Random(seed).shuffle(names)
+    out = []
+    for name in names:
+        if sum(s["how"] == "defined-type" for s in subscriptions_for(root, kind, name)) >= min_defined:
+            out.append(name)
+        if len(out) == count:
+            break
+    return sorted(out)

@@ -52,5 +52,118 @@ versions:
                        warmup: {tool: unica.search, args: {query: "ПриСозданииНаСервере", role: symbol, limit: 1},
                                 poll_args: {waitMs: 5000}, retry_s: 3, timeout: 1800},
                        spawned_cmdline: "{home}"}
+  # stable 0.18.0 (14.12.2026): the runtime archive, and the plugin as the README installs it (marketplace promote commit);
+  # the stable channel ships no "full" archive any more; #3670 is still open, so "+fix" keeps the bench's workaround
+  "0.18.0":           {date: 2026-12-14, url: "https://github.com/IngvarConsulting/unica/releases/download/v0.18.0/unica-runtime-win-x64.tar.gz",
+                       sha256: 699fc87c51b93f0fd3b93b2d7598954152523620f079ea9a09efba87736e4508, exe: bin/win-x64/unica.exe,
+                       env: {UNICA_PROVIDER_STATE_DIR: "{home}\\state"}, spawned_cmdline: "{home}"}
+  "0.18.0+readme":    {date: 2026-12-14, label: "0.18.0 (плагин)", same_build_as: "0.18.0",
+                       agent: {files: [{git: "https://github.com/IngvarConsulting/unica-marketplace",
+                                        commit: a291fb717619ab860c5605d7c5eec5ffe5c634f5, dest: marketplace}],
+                               plugin: "{agent}\\marketplace\\plugins\\unica"},
+                       mcp: {command: ["{agent}\\marketplace\\plugins\\unica\\bootstrap\\bin\\win-x64\\unica-bootstrap.exe",
+                                       "run", "--plugin-root", "{agent}\\marketplace\\plugins\\unica"], cwd: "{ws}"},
+                       env: {UNICA_RUNTIME_CACHE_DIR: "{home}\\runtimes", UNICA_CACHE_DIR: "{home}\\cache",
+                             UNICA_PROVIDER_STATE_DIR: "{home}\\state", UNICA_HOST_CONTEXT_REQUIRED: "1",
+                             CLAUDE_PROJECT_DIR: "{ws}"},
+                       warmup: {tool: unica.search, args: {query: "ПриСозданииНаСервере", role: symbol, limit: 1},
+                                poll_args: {waitMs: 5000}, retry_s: 3, timeout: 1800},
+                       spawned_cmdline: "{home}"}
+  "0.18.0+readme+fix": {date: 2026-12-14, label: "0.18.0 (плагин) + обход #3670", same_build_as: "0.18.0",
+                       agent: {files: [{git: "https://github.com/IngvarConsulting/unica-marketplace",
+                                        commit: a291fb717619ab860c5605d7c5eec5ffe5c634f5, dest: marketplace}],
+                               plugin: "{agent}\\marketplace\\plugins\\unica"},
+                       mcp: {command: ["python", "{bench}\\tools\\mcp_strip_tasks.py", "--wait",
+                                       "{agent}\\marketplace\\plugins\\unica\\bootstrap\\bin\\win-x64\\unica-bootstrap.exe",
+                                       "run", "--plugin-root", "{agent}\\marketplace\\plugins\\unica"], cwd: "{ws}"},
+                       env: {UNICA_RUNTIME_CACHE_DIR: "{home}\\runtimes", UNICA_CACHE_DIR: "{home}\\cache",
+                             UNICA_PROVIDER_STATE_DIR: "{home}\\state", UNICA_HOST_CONTEXT_REQUIRED: "1",
+                             CLAUDE_PROJECT_DIR: "{ws}"},
+                       warmup: {tool: unica.search, args: {query: "ПриСозданииНаСервере", role: symbol, limit: 1},
+                                poll_args: {waitMs: 5000}, retry_s: 3, timeout: 1800},
+                       spawned_cmdline: "{home}"}
+  # the layout 0.18.0 asks for (unica.check): sources below the repository root and v8project.yaml naming them; with the
+  # dump in the root the symbol search answers "search provider failed". The runtime behind the bench's Tasks workaround
+  "0.18.0+src":       {date: 2026-12-14, label: "0.18.0, выгрузка в src/cf", same_build_as: "0.18.0",
+                       ws_subdir: "src/cf",
+                       ws_project: {"v8project.yaml": "format: DESIGNER\nsource-set:\n  - name: main\n    type: CONFIGURATION\n    path: 'src/cf'\n"},
+                       mcp: {command: ["python", "{bench}\\tools\\mcp_strip_tasks.py", "--wait", "{exe}", "mcp"], cwd: "{ws}"},
+                       env: {UNICA_CACHE_DIR: "{home}\\cache", UNICA_PROVIDER_STATE_DIR: "{home}\\state"},
+                       warmup: {tool: unica.search, args: {query: "OnCreateAtServer", role: symbol, limit: 1},
+                                poll_args: {waitMs: 5000}, retry_s: 3, timeout: 1800},
+                       spawned_cmdline: "{home}"}
+  # the plugin as the README installs it, in the same layout: the variant for agent sessions
+  "0.18.0+readme+fix+src": {date: 2026-12-14, label: "0.18.0 (плагин) + обход #3670, выгрузка в src/cf", same_build_as: "0.18.0",
+                       ws_subdir: "src/cf",
+                       ws_project: {"v8project.yaml": "format: DESIGNER\nsource-set:\n  - name: main\n    type: CONFIGURATION\n    path: 'src/cf'\n"},
+                       agent: {files: [{git: "https://github.com/IngvarConsulting/unica-marketplace",
+                                        commit: a291fb717619ab860c5605d7c5eec5ffe5c634f5, dest: marketplace}],
+                               plugin: "{agent}\\marketplace\\plugins\\unica"},
+                       mcp: {command: ["python", "{bench}\\tools\\mcp_strip_tasks.py", "--wait",
+                                       "{agent}\\marketplace\\plugins\\unica\\bootstrap\\bin\\win-x64\\unica-bootstrap.exe",
+                                       "run", "--plugin-root", "{agent}\\marketplace\\plugins\\unica"], cwd: "{ws}"},
+                       env: {UNICA_RUNTIME_CACHE_DIR: "{home}\\runtimes", UNICA_CACHE_DIR: "{home}\\cache",
+                             UNICA_PROVIDER_STATE_DIR: "{home}\\state", UNICA_HOST_CONTEXT_REQUIRED: "1",
+                             CLAUDE_PROJECT_DIR: "{ws}"},
+                       # no warm-up: on ERP WE the symbol search of 0.18.0 answers only in the session that built
+                       # the analyzer cache (116 s) and fails in every later one ("search provider failed"), so a
+                       # warm-up call never succeeds; the agent gets the server as it is
+                       spawned_cmdline: "{home}"}
+  # the same in the mode the plugin README gives for sharing one daemon between sessions on Windows
+  "0.18.0+readme+fix+src+owner": {date: 2026-12-14, label: "0.18.0 (плагин) + обход #3670, выгрузка в src/cf + владелец демона (README)", same_build_as: "0.18.0",
+                       ws_subdir: "src/cf",
+                       ws_project: {"v8project.yaml": "format: DESIGNER\nsource-set:\n  - name: main\n    type: CONFIGURATION\n    path: 'src/cf'\n"},
+                       agent: {files: [{git: "https://github.com/IngvarConsulting/unica-marketplace",
+                                        commit: a291fb717619ab860c5605d7c5eec5ffe5c634f5, dest: marketplace}],
+                               plugin: "{agent}\\marketplace\\plugins\\unica"},
+                       mcp: {command: ["python", "{bench}\\tools\\mcp_strip_tasks.py", "--wait",
+                                       "{agent}\\marketplace\\plugins\\unica\\bootstrap\\bin\\win-x64\\unica-bootstrap.exe",
+                                       "run", "--plugin-root", "{agent}\\marketplace\\plugins\\unica"], cwd: "{ws}"},
+                       env: {UNICA_RUNTIME_CACHE_DIR: "{home}\\runtimes", UNICA_CACHE_DIR: "{home}\\cache",
+                             UNICA_PROVIDER_STATE_DIR: "{home}\\state", UNICA_HOST_CONTEXT_REQUIRED: "1",
+                             UNICA_WINDOWS_DAEMON_OWNER: "1",
+                             CLAUDE_PROJECT_DIR: "{ws}"},
+                       # the plugin README, "Shared daemon owner on Windows": the standard launcher ends the daemon with
+                       # the first session, the owner process keeps one daemon (and the analyzer service) for all of them
+                       daemon: {command: ["{agent}\\marketplace\\plugins\\unica\\bootstrap\\bin\\win-x64\\unica-bootstrap.exe",
+                                          "daemon-owner", "--plugin-root", "{agent}\\marketplace\\plugins\\unica"],
+                                env: {UNICA_RUNTIME_CACHE_DIR: "{home}\\runtimes", UNICA_CACHE_DIR: "{home}\\cache",
+                                      UNICA_PROVIDER_STATE_DIR: "{home}\\state"},
+                                ready_log: {file: daemon.out, text: "Unica daemon owner ready"}, stop: kill, before_warmup: true,
+                                # the stand ends the owner by killing it, and a killed analyzer service leaves its
+                                # record behind: with the record the next start answers "search provider failed"
+                                clean: ["cache\\services"]},
+                       warmup: {tool: unica.search, args: {query: "OnCreateAtServer", role: symbol, limit: 1},
+                                poll_args: {waitMs: 5000}, retry_s: 3, timeout: 1800},
+                       spawned_cmdline: "{home}"}
+  # the bench's proposal on top of it: a task-to-tool rules block (agent-rules-plus.md) made from the plugin's own
+  # code-search skill and calls checked on this configuration; without it the agent called the server in 1 session of 22
+  "0.18.0+readme+fix+src+owner+plus": {date: 2026-12-14, label: "0.18.0 (плагин) + обход #3670, выгрузка в src/cf + владелец демона (README) + маршрут", same_build_as: "0.18.0",
+                       ws_subdir: "src/cf",
+                       ws_project: {"v8project.yaml": "format: DESIGNER\nsource-set:\n  - name: main\n    type: CONFIGURATION\n    path: 'src/cf'\n"},
+                       agent: {files: [{git: "https://github.com/IngvarConsulting/unica-marketplace",
+                                        commit: a291fb717619ab860c5605d7c5eec5ffe5c634f5, dest: marketplace}],
+                               plugin: "{agent}\\marketplace\\plugins\\unica",
+                               rules: "{bench}\\servers\\unica\\agent-rules-plus.md"},
+                       mcp: {command: ["python", "{bench}\\tools\\mcp_strip_tasks.py", "--wait",
+                                       "{agent}\\marketplace\\plugins\\unica\\bootstrap\\bin\\win-x64\\unica-bootstrap.exe",
+                                       "run", "--plugin-root", "{agent}\\marketplace\\plugins\\unica"], cwd: "{ws}"},
+                       env: {UNICA_RUNTIME_CACHE_DIR: "{home}\\runtimes", UNICA_CACHE_DIR: "{home}\\cache",
+                             UNICA_PROVIDER_STATE_DIR: "{home}\\state", UNICA_HOST_CONTEXT_REQUIRED: "1",
+                             UNICA_WINDOWS_DAEMON_OWNER: "1",
+                             CLAUDE_PROJECT_DIR: "{ws}"},
+                       # the plugin README, "Shared daemon owner on Windows": the standard launcher ends the daemon with
+                       # the first session, the owner process keeps one daemon (and the analyzer service) for all of them
+                       daemon: {command: ["{agent}\\marketplace\\plugins\\unica\\bootstrap\\bin\\win-x64\\unica-bootstrap.exe",
+                                          "daemon-owner", "--plugin-root", "{agent}\\marketplace\\plugins\\unica"],
+                                env: {UNICA_RUNTIME_CACHE_DIR: "{home}\\runtimes", UNICA_CACHE_DIR: "{home}\\cache",
+                                      UNICA_PROVIDER_STATE_DIR: "{home}\\state"},
+                                ready_log: {file: daemon.out, text: "Unica daemon owner ready"}, stop: kill, before_warmup: true,
+                                # the stand ends the owner by killing it, and a killed analyzer service leaves its
+                                # record behind: with the record the next start answers "search provider failed"
+                                clean: ["cache\\services"]},
+                       warmup: {tool: unica.search, args: {query: "OnCreateAtServer", role: symbol, limit: 1},
+                                poll_args: {waitMs: 5000}, retry_s: 3, timeout: 1800},
+                       spawned_cmdline: "{home}"}
 # the workspace is the server's working directory
 mcp: {command: ["{exe}", "mcp"], cwd: "{ws}"}

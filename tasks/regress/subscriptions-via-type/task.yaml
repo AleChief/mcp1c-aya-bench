@@ -1,0 +1,18 @@
+id: regress.subscriptions-via-type
+block: regress
+hard_class: subscriptions-via-type   # catalogs reached through a defined type: the object's name is not in the subscription's file
+access: read
+instances: {generator: metadata.pick_objects_via_defined_type, args: {kind: Catalog, min_defined: 2}, count: 3, seed: 92}
+vars: {object: "{item}", kind: Catalog}
+prompt: |
+  В текущем каталоге — выгрузка конфигурации 1С:Предприятие в файлы.
+  Какие подписки на события срабатывают при записи элемента справочника «{object}» (события «Перед записью» и
+  «При записи»)? Учти подписки, источник которых задан общим типом или определяемым типом. Для каждой укажи
+  процедуру-обработчик. Коротко объясни, как ты это установил.
+  В конце ответа приведи JSON-блок ровно такого вида:
+  ```json
+  {"subscriptions": [{"name": "ИмяПодписки", "handler": "ОбщийМодуль.Имя.Процедура"}]}
+  ```
+truth: {generator: metadata.subscriptions_for, args: {kind: Catalog, name: "{object}"}}
+check: {type: set, field: subscriptions, key: name, truth_key: subscription, pass: {recall: 0.9, precision: 0.9}}
+budget: {minutes: 10}

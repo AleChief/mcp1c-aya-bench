@@ -1,0 +1,14 @@
+id: erp-we-impact-pilot
+config: erp-we-2.6.3.45
+frozen: erp-we-impact-v1
+# a signature change whose callers include calls through a CommonModule("X") variable: code-index-mcp before and after
+# the fix of its call graph for such calls, with its guard hook; Haiku, one run per task
+blocks: [impact]
+models: [haiku]
+repeats: 1
+seed: 1
+toolsets:
+  - {toolset: regsorm, version: "1.18.0+readme"}
+  - {toolset: regsorm, version: "1.19.15+readme"}
+  - {toolset: regsorm, version: "1.18.0+readme+plus"}
+  - {toolset: regsorm, version: "1.19.15+readme+plus"}

@@ -1,0 +1,19 @@
+id: regress.callers-by-name-string
+block: regress
+hard_class: callers-by-name-string   # the method is run by its name: "Module.Method" in a string (background run, Execute)
+access: read
+instances: {generator: bsl.pick_string_named, args: {max_callers: 15}, count: 4, seed: 91}
+vars: {module: "{item.module}", method: "{item.method}"}
+prompt: |
+  В текущем каталоге — выгрузка конфигурации 1С:Предприятие в файлы.
+  Где используется экспортный метод «{method}» общего модуля «{module}»? Нужны все процедуры и функции, из которых
+  он вызывается в любой форме, включая места, где имя метода передано строкой (запуск в фоновом задании, текст для
+  «Выполнить» или «Вычислить»). Коротко объясни, как искал.
+  В конце ответа приведи JSON-блок ровно такого вида (file — путь к файлу модуля .bsl относительно корня выгрузки,
+  procedure — имя процедуры или функции, где метод вызван или назван):
+  ```json
+  {"callers": [{"file": "CommonModules/Имя/Ext/Module.bsl", "procedure": "ИмяПроцедуры"}]}
+  ```
+truth: {generator: bsl.callers_with_strings, args: {module: "{module}", method: "{method}"}}
+check: {type: set, field: callers, key: [file, procedure], pass: {recall: 0.9, precision: 0.9}}
+budget: {minutes: 10}
