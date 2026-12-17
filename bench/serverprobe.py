@@ -110,9 +110,9 @@ def feenlace_key(path: str) -> str:
         return f"{kind}.{p[1]}.МодульФормы"
     if p[0] == "CommonCommands":                    # CommonCommands/X/Ext/CommandModule.bsl
         return f"{kind}.{p[1]}.МодульКоманды"
-    if p[2] == "Forms":                             # <Kind>/X/Forms/F/Ext/Form/Module.bsl
+    if p[2] == "Forms":                             # Kind/X/Forms/F/Ext/Form/Module.bsl
         return f"{kind}.{p[1]}.Форма.{p[3]}.МодульФормы"
-    if p[2] == "Commands":                          # <Kind>/X/Commands/C/Ext/CommandModule.bsl
+    if p[2] == "Commands":                          # Kind/X/Commands/C/Ext/CommandModule.bsl
         return f"{kind}.{p[1]}.Команда.{p[3]}.МодульКоманды"
     return f"{kind}.{p[1]}.{RU_MODULE.get(p[-1], p[-1])}"
 
