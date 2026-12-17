@@ -135,7 +135,7 @@ def main():
     ap.add_argument("server"); ap.add_argument("version"); ap.add_argument("config")
     ap.add_argument("--mask", default="3F000"); ap.add_argument("--out", required=True)
     ap.add_argument("--n", type=int, default=5); ap.add_argument("--seed", type=int, default=7)
-    ap.add_argument("--reference", default=r"C:\AI-1C\bases\_dump\mcp1c-aya-work\probe\recount.json")
+    ap.add_argument("--reference", help="recount of callers (default: <work>/probe/recount.json from machine.yaml)")
     ap.add_argument("--no-daemon", action="store_true", help="use a daemon that is already running; never stop it")
     ap.add_argument("--ask", help="adapter set to ask with, e.g. regsorm+glob (default: by the version)")
     ap.add_argument("--edits", action="store_true", help="add cases that rename a definition in the workspace "
@@ -144,6 +144,7 @@ def main():
     a = ap.parse_args()
     env.set_affinity(os.getpid(), "0x" + a.mask)
     s = env.Server(a.server, a.version, a.config)
+    a.reference = a.reference or str(Path(env.machine()["work"]) / "probe" / "recount.json")
     work = Path(a.reference).parent
     cs = cases(s.src, json.loads(Path(a.reference).read_text(encoding="utf-8")), a.n, a.seed,
                work / f"negprobe-defs2-{a.config}.json", a.edits)
