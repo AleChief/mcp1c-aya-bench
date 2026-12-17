@@ -107,3 +107,24 @@ class SplitCallTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class EmbeddedResourceTest(unittest.TestCase):
+    def test_text_of_an_embedded_resource_is_the_reply_text(self):
+        from bench.mcp_client import _result_from
+        msg = {"jsonrpc": "2.0", "id": 2, "result": {"content": [
+            {"type": "resource", "resource": {"uri": "embedded://x.md", "mimeType": "text/markdown", "text": "| a |"}}]}}
+        self.assertEqual(_result_from(msg, 0.1).text, "| a |")
+
+
+class EdtMembersTest(unittest.TestCase):
+    def test_tabular_sections_are_headings_and_their_tables_are_not_members(self):
+        q = sp.Question("t", "members", {"kind": "Catalog", "name": "X"}, ["A1", "Name", "TS"])
+        tool, args, score = sp._edt_members(q, "default")
+        text = ("### StandardAttributes\n| Name | Synonym |\n|---|---|\n| Code | - |\n"
+                "### Attributes\n| Name | Synonym |\n|---|---|\n| A1 | a |\n| Name | b |\n"
+                "### Tabular Sections\n#### TS\n| Property | Value |\n| Name | TS |\n| Name | Synonym |\n| Col | c |\n"
+                "### Forms\n| Name |\n| ItemForm |\n")
+        a = sp.Answer(tool=tool)
+        score(q, text, a)
+        self.assertEqual((a.found, a.extra), (3, 0))

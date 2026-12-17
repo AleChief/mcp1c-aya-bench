@@ -439,19 +439,27 @@ def _edt_definition(q, repo):
 
 def _edt_members(q, repo):
     def score(q, text, a):
-        # full view: sections "Attributes" / "Tabular Sections" (or Russian), first table column is the Name
+        # full view: header attributes are the rows of the "### Attributes" table; each tabular section is a
+        # "#### Name" heading under "### Tabular Sections", with tables of its own that are not members
         got, sec = [], None
-        for line in text.splitlines():
-            h = re.match(r"\s*#+\s*(.+?)\s*(\(\d+\))?\s*$", line)
-            if h:
-                t = h.group(1).lower()
-                sec = "a" if ("attribute" in t or "реквизит" in t) and "standard" not in t and "стандарт" not in t else \
-                      "t" if ("tabular" in t or "табличн" in t) else None
+        lines = text.splitlines()
+        for k, line in enumerate(lines):
+            t = line.strip()
+            h3 = re.match(r"###\s+(.+?)\s*$", t) if not t.startswith("####") else None
+            if h3:
+                name = h3.group(1).lower()
+                sec = "a" if name in ("attributes", "реквизиты") else "t" if name in ("tabular sections", "табличные части") else None
                 continue
-            if sec and line.strip().startswith("|"):
-                cells = [c.strip().strip("`") for c in line.strip()[1:-1].split("|")]
-                if cells and cells[0] and not set(cells[0]) <= set("-: ") and cells[0] not in ("Name", "Имя", "#"):
-                    got.append(cells[1] if cells[0].isdigit() and len(cells) > 1 else cells[0])
+            if sec == "t":
+                h4 = re.match(r"####\s+(.+?)\s*$", t)
+                if h4:
+                    got.append(h4.group(1).strip("`"))
+            elif sec == "a" and t.startswith("|"):
+                # the header row is the one followed by the |---| separator; an attribute may be called "Name"
+                nxt = lines[k + 1].strip() if k + 1 < len(lines) else ""
+                cells = [c.strip().strip("`") for c in t[1:-1].split("|")]
+                if cells and cells[0] and not set(cells[0]) <= set("-: ") and not re.match(r"^\|[\s|:-]+\|$", nxt):
+                    got.append(cells[0])
         _score_set(a, set(q.truth), got)
     return ("get_metadata_details", {"projectName": EDT_PROJECT, "objectFqns": [f"{q.vars['kind']}.{_spelled(q)}"], "full": True},
             score)
