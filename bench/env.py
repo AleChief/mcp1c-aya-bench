@@ -226,11 +226,20 @@ class Server:
         self.ws = workspace(config_id, f"{server_id}-{version}", self.m.get("source", "xml"),
                             self.m.get("ignore_in_ws", []) + v.get("ws_ignore", []), v.get("ws_subdir", ""), v.get("ws_project"))
         self.src = self.ws / v.get("ws_subdir", "")  # where the configuration sources lie inside the workspace
+        # the Configurator XML dump the questions are generated from (the workspace itself unless it is an EDT project)
+        self.xml_src = self.src if self.m.get("source", "xml") == "xml" else Path(config_paths(config_id)["xml"])
         self.home = Path(mach["work"]) / "homes" / config_id / f"{server_id}-{version}"
         self.home.mkdir(parents=True, exist_ok=True)
         # files a server's README asks to add to the agent (plugin, rules, hook), per version name
         self.agent_dir = Path(mach["bin_cache"]) / f"{server_id}-v{version}-agent"
         self.daemon: subprocess.Popen | None = None
+
+    def ws_module(self, xml_rel: str) -> Path:
+        """A module named by its XML-dump path, as it lies in this server's workspace."""
+        if self.m.get("source", "xml") == "xml":
+            return self.src / xml_rel
+        from .check import xml_to_edt
+        return self.ws / xml_to_edt(xml_rel)
 
     def fmt(self, s: str) -> str:
         return (s.replace("{index_exe}", self.index_exe).replace("{exe}", self.exe).replace("{ws_fwd}", self.ws.as_posix()).replace("{ws}", str(self.ws))

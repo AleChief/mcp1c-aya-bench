@@ -391,7 +391,8 @@ def _fl_subscriptions(q, repo):
 # No tool answers "subscriptions of an object" directly: that kind stays "no tool", as for unica.
 
 EDT_PROJECT = "ERPWE"
-EDT_INCOMPLETE = re.compile(r"complete[^\n|]*:\s*\**\s*no\b|scan incomplete|incomplete|time-limit|budget", re.I)
+EDT_INCOMPLETE = re.compile(r"complete[^\n|]*:\s*\**\s*no\b|scan incomplete|incomplete|time-limit|budget"
+                            r"|search stopped|row limit was reached|limit reached|at least \d+", re.I)
 
 
 def _edt_norm(path: str) -> str:

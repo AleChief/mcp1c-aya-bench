@@ -46,7 +46,8 @@ def definitions(ws: Path, cache: Path) -> tuple[set, dict, set]:
     return allnames, cm, many
 
 
-def cases(ws: Path, reference: list[dict], n: int, seed: int, cache: Path, edits: bool = False) -> list[dict]:
+def cases(ws: Path, reference: list[dict], n: int, seed: int, cache: Path, edits: bool = False,
+          module=None) -> list[dict]:
     rnd = random.Random(seed)
     allnames, cm, many = definitions(ws, cache)
     objects = {d.name: {p.stem for p in d.glob("*.xml")} for d in ws.iterdir() if d.is_dir()}
@@ -121,7 +122,7 @@ def cases(ws: Path, reference: list[dict], n: int, seed: int, cache: Path, edits
 
         def deleted(p):
             m, f = p
-            path = ws / "CommonModules" / m / "Ext" / "Module.bsl"
+            path = (module or (lambda r: ws / r))(f"CommonModules/{m}/Ext/Module.bsl")
             rx = rf"(?im)^(\s*(?:procedure|function|процедура|функция)\s+){re.escape(f)}(\s*\()"
             if f.lower() not in many and path.exists() and len(re.findall(rx, path.read_text(encoding="utf-8-sig", errors="replace"))) == 1:
                 return {"kind": "definition", "vars": {"name": f}, "real": f"{m}.{f}",
@@ -146,8 +147,8 @@ def main():
     s = env.Server(a.server, a.version, a.config)
     a.reference = a.reference or str(Path(env.machine()["work"]) / "probe" / "recount.json")
     work = Path(a.reference).parent
-    cs = cases(s.src, json.loads(Path(a.reference).read_text(encoding="utf-8")), a.n, a.seed,
-               work / f"negprobe-defs2-{a.config}.json", a.edits)
+    cs = cases(s.xml_src, json.loads(Path(a.reference).read_text(encoding="utf-8")), a.n, a.seed,
+               work / f"negprobe-defs2-{a.config}.json", a.edits, s.ws_module)
     ask_id = a.server + "+target" if "+target" in a.version and (a.server + "+target", "callers") in sp.ASK else a.server
     ask_id = a.ask or ask_id
     if not a.no_daemon:

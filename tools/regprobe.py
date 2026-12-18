@@ -77,7 +77,7 @@ def main():
     s = env.Server(a.server, a.version, a.config)
     metadata.set_language(env.manifest("configs", a.config).get("language", "ru"))
     work = Path(a.out).resolve().parents[1]
-    cs = cases(Path(s.src), sp.load_frozen([work / "frozen" / f for f in a.frozen]), a.seed)
+    cs = cases(Path(s.xml_src), sp.load_frozen([work / "frozen" / f for f in a.frozen]), a.seed)
     ask_id = a.ask or a.server
     s.start_daemon(a.mask)
     e = s.mcp_entry()
