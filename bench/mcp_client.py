@@ -46,7 +46,9 @@ def _result_from(msg: dict | None, seconds: float) -> CallResult:
     if "error" in msg:
         return CallResult(seconds, protocol_error=json.dumps(msg["error"], ensure_ascii=False), raw_bytes=raw_bytes, raw=msg)
     res = msg.get("result") or {}
-    text = "\n".join(c.get("text", "") for c in res.get("content", []) if isinstance(c, dict))
+    # a text block, or an embedded text resource (EDT-MCP returns its Markdown that way)
+    text = "\n".join(c.get("text") or (c.get("resource") or {}).get("text") or ""
+                     for c in res.get("content", []) if isinstance(c, dict))
     return CallResult(seconds, text=text, is_error=bool(res.get("isError")), structured=res.get("structuredContent"),
                       raw_bytes=raw_bytes, raw=msg)
 
