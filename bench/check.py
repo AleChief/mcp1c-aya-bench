@@ -193,17 +193,24 @@ def xml_view(ws):
     view = Path(env.machine()["work"]) / "xml-view" / ws.parent.name / ws.name
 
     def git(*a, cwd=view):
-        return subprocess.run(["git", "-C", str(cwd), *a], capture_output=True, text=True, encoding="utf-8",
-                              check=True).stdout
+        return subprocess.run(["git", "-C", str(cwd), "-c", "core.autocrlf=false", "-c", "core.safecrlf=false", *a],
+                              capture_output=True, text=True, encoding="utf-8", check=True).stdout
 
     if not (view / ".git").exists():
+        import tarfile
         shutil.rmtree(view, ignore_errors=True)
         view.mkdir(parents=True)
-        for rel in git("ls-files", "-z", "--", "src", cwd=ws).split("\0"):
-            if rel.lower().endswith(".bsl"):
-                dst = view / edt_to_xml(rel)
-                dst.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copyfile(ws / rel, dst)
+        # the baseline is the committed sources (HEAD), not the working tree the agent may already have changed
+        arch = subprocess.Popen(["git", "-C", str(ws), "archive", "--format=tar", "HEAD", "--", "src"],
+                                stdout=subprocess.PIPE)
+        with tarfile.open(fileobj=arch.stdout, mode="r|") as tar:
+            for m in tar:
+                if m.isfile() and m.name.lower().endswith(".bsl"):
+                    dst = view / edt_to_xml(m.name)
+                    dst.parent.mkdir(parents=True, exist_ok=True)
+                    dst.write_bytes(tar.extractfile(m).read())
+        if arch.wait():
+            raise RuntimeError(f"git archive in {ws} failed")
         git("init", "-q")
         git("add", "-A")
         git("-c", "user.name=bench", "-c", "user.email=bench@localhost", "commit", "-q", "-m", "baseline")
