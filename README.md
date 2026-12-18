@@ -45,7 +45,9 @@ python tools/fullprobe.py table full.json other.json                        # с
 python tools/negprobe.py <mcp> <версия> erp-we-2.6.3.45 --n 10 --edits --settle 5 --out neg.json   # ложный ноль, отставание индекса
 ```
 
-`<mcp>` — каталог в `servers/` (`regsorm`, `feenlace`, `rlm`, `unica`), `<версия>` — ключ из его `server.yaml`.
+`<mcp>` — каталог в `servers/` (`regsorm`, `feenlace`, `rlm`, `unica`, `edt-mcp`), `<версия>` — ключ из его `server.yaml`.
+EDT-MCP стенд не запускает: 1C:EDT с плагином должна быть открыта, проект `ERPWE` собран (состояние `ready` в
+`list_projects`), адрес сервера берётся из `mcp.url` манифеста.
 У code-index-mcp с 1.20.0 есть отбор вызывающих по модулю, его включает `--ask regsorm+glob`. Чтобы добавить свой MCP,
 нужны манифест `servers/<id>/server.yaml` и функции, которые задают вопрос его инструментам (`bench/serverprobe.py`,
 словарь `ASK`).
@@ -152,8 +154,8 @@ python -m bench freeze erp-we-2.6.3.45 erp-we-impact-v1 --task impact.add-parame
 python -m bench freeze erp-we-2.6.3.45 erp-we-impact-v2 --task impact.add-parameter-common-name
 python -m bench freeze erp-we-2.6.3.45 erp-we-impact-v2 --task impact.add-parameter-implicit
 python -m bench freeze erp-we-2.6.3.45 erp-we-impact-v2 --task impact.remove-unused
-python -m bench freeze erp-we-2.6.3.45 erp-we-links-v1 --task regress.callers-by-name-string
-python -m bench freeze erp-we-2.6.3.45 erp-we-links-v1 --task regress.subscriptions-via-type
+python -m bench freeze erp-we-2.6.3.45 erp-we-links-v2 --task regress.callers-by-name-string
+python -m bench freeze erp-we-2.6.3.45 erp-we-links-v2 --task regress.subscriptions-via-type
 ```
 
 Ответ MCP без агента и агент с MCP:
