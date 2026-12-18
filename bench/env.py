@@ -311,6 +311,9 @@ class Server:
         with HttpClient(self.m["mcp"]["url"]) as c:
             c.initialize()
             r = c.call("revalidate_objects", {"projectName": project, "objects": objects, "waitSeconds": 45}, timeout=120)
+            while r.is_error and "retry" in (r.text or "").lower() and time.time() - t0 < 300:   # EDT busy building
+                time.sleep(10)
+                r = c.call("revalidate_objects", {"projectName": project, "objects": objects, "waitSeconds": 45}, timeout=120)
             job = _re.search(r"jobId\W+([\w-]+)", r.text or "")
             while job and "running" in (r.text or "") and time.time() - t0 < 900:
                 time.sleep(10)
