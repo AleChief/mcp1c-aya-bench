@@ -160,8 +160,9 @@ def edit_workspace(ws: Path, edits: list[dict]) -> int:
     return len(changed)
 
 
-def reset(ws: Path, keep: list[str] = (), source: Path | None = None, code: Path | None = None) -> None:
-    """``code`` is the sources root inside the workspace when it is not the workspace itself (``ws_subdir``)."""
+def reset(ws: Path, keep: list[str] = (), source: Path | None = None, code: Path | None = None) -> list[str]:
+    """``code`` is the sources root inside the workspace when it is not the workspace itself (``ws_subdir``).
+    Returns the files the reset restored, relative to ``code``."""
     code = code or ws
     touched = [x for x in _git(code, "diff", "--name-only", "--relative", "-z").split("\0") if x]
     for attempt in range(5):  # an IDE behind the server (EDT) may still hold a file it has just saved
@@ -175,6 +176,7 @@ def reset(ws: Path, keep: list[str] = (), source: Path | None = None, code: Path
     _git(ws, "clean", "-q", "-fd", *[x for k in keep for x in ("-e", k)])
     if source:
         restore_mtimes(code, source, touched)
+    return touched
 
 
 def restore_mtimes(ws: Path, source: Path, rel_paths: list[str] | None = None) -> int:
@@ -224,11 +226,20 @@ class Server:
         self.ws = workspace(config_id, f"{server_id}-{version}", self.m.get("source", "xml"),
                             self.m.get("ignore_in_ws", []) + v.get("ws_ignore", []), v.get("ws_subdir", ""), v.get("ws_project"))
         self.src = self.ws / v.get("ws_subdir", "")  # where the configuration sources lie inside the workspace
+        # the Configurator XML dump the questions are generated from (the workspace itself unless it is an EDT project)
+        self.xml_src = self.src if self.m.get("source", "xml") == "xml" else Path(config_paths(config_id)["xml"])
         self.home = Path(mach["work"]) / "homes" / config_id / f"{server_id}-{version}"
         self.home.mkdir(parents=True, exist_ok=True)
         # files a server's README asks to add to the agent (plugin, rules, hook), per version name
         self.agent_dir = Path(mach["bin_cache"]) / f"{server_id}-v{version}-agent"
         self.daemon: subprocess.Popen | None = None
+
+    def ws_module(self, xml_rel: str) -> Path:
+        """A module named by its XML-dump path, as it lies in this server's workspace."""
+        if self.m.get("source", "xml") == "xml":
+            return self.src / xml_rel
+        from .check import xml_to_edt
+        return self.ws / xml_to_edt(xml_rel)
 
     def fmt(self, s: str) -> str:
         return (s.replace("{index_exe}", self.index_exe).replace("{exe}", self.exe).replace("{ws_fwd}", self.ws.as_posix()).replace("{ws}", str(self.ws))
@@ -284,6 +295,31 @@ class Server:
             return int(json.loads(f.read_text(encoding="utf-8"))["pid"]) if f.exists() else None
         except (ValueError, KeyError):
             return None
+
+    def after_reset(self, touched: list[str], log=print) -> None:
+        """An IDE behind the server keeps its own model of the files: after the workspace reset it rereads the objects
+        the agent changed (``after_reset: revalidate_objects``, EDT-MCP: refreshes from disk, then revalidates)."""
+        if self.m.get("after_reset") != "revalidate_objects" or not touched:
+            return
+        import re as _re
+        from .mcp_client import HttpClient
+        project = _re.search(r"<name>(.*?)</name>", (self.src / ".project").read_text(encoding="utf-8")).group(1)
+        objects = sorted({".".join(p.split("/")[1:3]) for p in touched if p.startswith("src/") and p.count("/") >= 3})
+        if not objects:
+            return
+        t0 = time.time()
+        with HttpClient(self.m["mcp"]["url"]) as c:
+            c.initialize()
+            r = c.call("revalidate_objects", {"projectName": project, "objects": objects, "waitSeconds": 45}, timeout=120)
+            while r.is_error and "retry" in (r.text or "").lower() and time.time() - t0 < 300:   # EDT busy building
+                time.sleep(10)
+                r = c.call("revalidate_objects", {"projectName": project, "objects": objects, "waitSeconds": 45}, timeout=120)
+            job = _re.search(r"jobId\W+([\w-]+)", r.text or "")
+            while job and "running" in (r.text or "") and time.time() - t0 < 900:
+                time.sleep(10)
+                r = c.call("get_job_status", {"jobId": job.group(1)}, timeout=120)
+        log(f"{self.id} {self.version}: reread {len(objects)} object(s) after the reset in {time.time() - t0:.0f} s"
+            + ("" if not r.is_error else f", error: {(r.text or '')[:200]}"))
 
     def stop_daemon(self) -> None:
         if self.daemon is not None:

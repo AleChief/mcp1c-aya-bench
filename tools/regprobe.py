@@ -17,7 +17,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from bench import env, serverprobe as sp          # noqa: E402
-from bench.mcp_client import StdioClient          # noqa: E402
+from bench.mcp_client import connect             # noqa: E402
 from generators import metadata                   # noqa: E402
 
 # kinds whose composition is header attributes plus tabular sections (registers are left out: their dimensions and
@@ -77,13 +77,13 @@ def main():
     s = env.Server(a.server, a.version, a.config)
     metadata.set_language(env.manifest("configs", a.config).get("language", "ru"))
     work = Path(a.out).resolve().parents[1]
-    cs = cases(Path(s.src), sp.load_frozen([work / "frozen" / f for f in a.frozen]), a.seed)
+    cs = cases(Path(s.xml_src), sp.load_frozen([work / "frozen" / f for f in a.frozen]), a.seed)
     ask_id = a.ask or a.server
     s.start_daemon(a.mask)
     e = s.mcp_entry()
     rows = []
     try:
-        with StdioClient(e["command"], cwd=e["cwd"], env=e["env"]) as c:
+        with connect(e) as c:
             c.initialize()
             available = {t["name"] for t in c.list_tools()}
             ready = sp.READY.get(a.server)

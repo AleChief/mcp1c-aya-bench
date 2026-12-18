@@ -117,6 +117,13 @@ class EmbeddedResourceTest(unittest.TestCase):
         self.assertEqual(_result_from(msg, 0.1).text, "| a |")
 
 
+class EdtCutTest(unittest.TestCase):
+    def test_row_limit_reads_as_cut(self):
+        from bench.serverprobe import EDT_INCOMPLETE
+        self.assertTrue(EDT_INCOMPLETE.search("**Total references found:** at least 5 (the search stopped once the row limit was reached)"))
+        self.assertFalse(EDT_INCOMPLETE.search("**Total references found:** 13\n\n**Complete:** yes"))
+
+
 class EdtMembersTest(unittest.TestCase):
     def test_tabular_sections_are_headings_and_their_tables_are_not_members(self):
         q = sp.Question("t", "members", {"kind": "Catalog", "name": "X"}, ["A1", "Name", "TS"])

@@ -219,3 +219,10 @@ class HttpClient(Client):
             urllib.request.urlopen(req, timeout=10).close()
         except Exception:
             pass
+
+
+def connect(entry: dict):
+    """A client for a server entry of env.Server.mcp_entry(): HTTP when it names a url, else a stdio process."""
+    if "url" in entry:
+        return HttpClient(entry["url"])
+    return StdioClient(entry["command"], cwd=entry["cwd"], env=entry["env"])
