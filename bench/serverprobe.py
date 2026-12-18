@@ -823,7 +823,7 @@ def probe(server_id: str, version: str, config_id: str, instances: list[dict], m
     """``cost`` (if given) is filled with what the server costs before its first answer: the index build recorded by
     the runner (index.done: seconds, bytes), daemon start, connection, and the wait until the first useful answer."""
     from . import env
-    from .mcp_client import StdioClient
+    from .mcp_client import connect
     qs = [q for inst in instances for q in questions(inst)]
     s = env.Server(server_id, version, config_id)
     # adapter set: a "+target" version asks the callers question through the call graph (stand workaround)
@@ -851,7 +851,7 @@ def probe(server_id: str, version: str, config_id: str, instances: list[dict], m
     rows = []
     try:
         t0 = time.perf_counter()
-        with StdioClient(e["command"], cwd=e["cwd"], env=e["env"]) as c:
+        with connect(e) as c:
             c.initialize()
             available = {t["name"] for t in c.list_tools()}
             cost["connect_s"] = round(time.perf_counter() - t0, 1)

@@ -160,8 +160,9 @@ def edit_workspace(ws: Path, edits: list[dict]) -> int:
     return len(changed)
 
 
-def reset(ws: Path, keep: list[str] = (), source: Path | None = None, code: Path | None = None) -> None:
-    """``code`` is the sources root inside the workspace when it is not the workspace itself (``ws_subdir``)."""
+def reset(ws: Path, keep: list[str] = (), source: Path | None = None, code: Path | None = None) -> list[str]:
+    """``code`` is the sources root inside the workspace when it is not the workspace itself (``ws_subdir``).
+    Returns the files the reset restored, relative to ``code``."""
     code = code or ws
     touched = [x for x in _git(code, "diff", "--name-only", "--relative", "-z").split("\0") if x]
     for attempt in range(5):  # an IDE behind the server (EDT) may still hold a file it has just saved
@@ -175,6 +176,7 @@ def reset(ws: Path, keep: list[str] = (), source: Path | None = None, code: Path
     _git(ws, "clean", "-q", "-fd", *[x for k in keep for x in ("-e", k)])
     if source:
         restore_mtimes(code, source, touched)
+    return touched
 
 
 def restore_mtimes(ws: Path, source: Path, rel_paths: list[str] | None = None) -> int:
@@ -284,6 +286,28 @@ class Server:
             return int(json.loads(f.read_text(encoding="utf-8"))["pid"]) if f.exists() else None
         except (ValueError, KeyError):
             return None
+
+    def after_reset(self, touched: list[str], log=print) -> None:
+        """An IDE behind the server keeps its own model of the files: after the workspace reset it rereads the objects
+        the agent changed (``after_reset: revalidate_objects``, EDT-MCP: refreshes from disk, then revalidates)."""
+        if self.m.get("after_reset") != "revalidate_objects" or not touched:
+            return
+        import re as _re
+        from .mcp_client import HttpClient
+        project = _re.search(r"<name>(.*?)</name>", (self.src / ".project").read_text(encoding="utf-8")).group(1)
+        objects = sorted({".".join(p.split("/")[1:3]) for p in touched if p.startswith("src/") and p.count("/") >= 3})
+        if not objects:
+            return
+        t0 = time.time()
+        with HttpClient(self.m["mcp"]["url"]) as c:
+            c.initialize()
+            r = c.call("revalidate_objects", {"projectName": project, "objects": objects, "waitSeconds": 45}, timeout=120)
+            job = _re.search(r"jobId\W+([\w-]+)", r.text or "")
+            while job and "running" in (r.text or "") and time.time() - t0 < 900:
+                time.sleep(10)
+                r = c.call("get_job_status", {"jobId": job.group(1)}, timeout=120)
+        log(f"{self.id} {self.version}: reread {len(objects)} object(s) after the reset in {time.time() - t0:.0f} s"
+            + ("" if not r.is_error else f", error: {(r.text or '')[:200]}"))
 
     def stop_daemon(self) -> None:
         if self.daemon is not None:

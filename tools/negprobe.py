@@ -18,7 +18,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from bench import env, serverprobe as sp          # noqa: E402
-from bench.mcp_client import StdioClient          # noqa: E402
+from bench.mcp_client import connect             # noqa: E402
 
 DEF_RX = re.compile(r"^\s*(?:procedure|function|процедура|функция)\s+([\w]+)\s*\(", re.I | re.M)
 CATEGORIES = ["callers.wrong-module", "callers.truncated", "definition.truncated", "definition.swapped",
@@ -155,7 +155,7 @@ def main():
     e = s.mcp_entry()
     rows = []
     try:
-        with StdioClient(e["command"], cwd=e["cwd"], env=e["env"]) as c:
+        with connect(e) as c:
             c.initialize()
             available = {t["name"] for t in c.list_tools()}
             ready = sp.READY.get(a.server)

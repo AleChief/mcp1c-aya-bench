@@ -19,7 +19,18 @@ versions:
   # latest release, taken 17.12 for the ERP WE direct-question probe (owner: EDT-MCP only on the last release)
   "2.31.1": {date: 2026-12-14, url: "https://github.com/DitriXNew/EDT-MCP/releases/download/v2.31.1/MCP-EDT.v2.31.1.zip",
              sha256: 6a2bfc719a9be9e24e4f8e94717e898d2cda8f9a15fffe47645af7ba489c7705}
+  # the same release set up as its README says for an English configuration: skills and router of the release
+  # commit, the rules pack, the root instruction file from rules/CLAUDE.md.example (English rules branch)
+  "2.31.1+readme": {same_build_as: "2.31.1",
+             agent: {files: [{git: "https://github.com/DitriXNew/EDT-MCP", commit: 87c535ba9d553bd48167ee1b921eafb890f7d379, dest: repo}],
+                     ws_files: {"{agent}\\repo\\agent\\skills": ".claude/skills",
+                                "{agent}\\repo\\agent\\ROUTER.md": ".agents/edt-mcp/ROUTER.md",
+                                "{agent}\\repo\\rules": "rules"},
+                     skills: true, rules: "{bench}\\servers\\edt-mcp\\readme-claude-md-erp-we.md"}}
 # runs inside a dedicated 1C:EDT 2026.2.2 installation; the plugin serves HTTP
 # port 8790: a dedicated EDT copy for the bench, started with EDT_MCP_PORT=8790, EDT_MCP_AUTO_START=true and
 # EDT_MCP_SEMANTIC_ENABLED=false (without them EDT opens but the plugin does not listen)
 mcp: {url: "http://127.0.0.1:8790/mcp"}
+# EDT keeps its own model of the project files: after a workspace reset the runner has it reread the objects the
+# agent changed (revalidate_objects refreshes them from disk first)
+after_reset: revalidate_objects

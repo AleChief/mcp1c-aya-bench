@@ -161,6 +161,69 @@ def foreign_edits(diff: str, ws, method: str, allowed: set, module: str = "") ->
     return list(out.values())
 
 
+def edt_to_xml(rel: str) -> str:
+    """Path of a module in a 1C:EDT project -> the same module in a Configurator XML dump (inverse of xml_to_edt):
+    src/CommonModules/X/Module.bsl -> CommonModules/X/Ext/Module.bsl,
+    src/Documents/X/Forms/F/Module.bsl -> Documents/X/Forms/F/Ext/Form/Module.bsl,
+    src/Configuration/ManagedApplicationModule.bsl -> Ext/ManagedApplicationModule.bsl."""
+    parts = rel.replace("\\", "/").split("/")
+    if parts and parts[0] == "src":
+        parts = parts[1:]
+    if len(parts) == 2 and parts[0] == "Configuration":
+        return "Ext/" + parts[1]
+    if len(parts) >= 3 and parts[-1] == "Module.bsl" and parts[-3] in ("Forms", "CommonForms"):
+        return "/".join(parts[:-1] + ["Ext", "Form", "Module.bsl"])
+    return "/".join(parts[:-1] + ["Ext", parts[-1]])
+
+
+def xml_view(ws):
+    """An EDT-layout workspace seen as a Designer dump, for the checks that read modules by their XML paths: a git
+    repository of the baseline modules under XML paths (built once per workspace, outside it), reset and then given
+    the agent's current version of every file it changed. Changed files outside src/ (EDT's own state) are left out;
+    changed non-module files under src/ keep their EDT path, so they still count as changed files."""
+    import shutil
+    import subprocess
+    from pathlib import Path
+
+    from . import env
+
+    ws = Path(ws)
+    if not (ws / "src").is_dir():
+        return ws
+    view = Path(env.machine()["work"]) / "xml-view" / ws.parent.name / ws.name
+
+    def git(*a, cwd=view):
+        return subprocess.run(["git", "-C", str(cwd), *a], capture_output=True, text=True, encoding="utf-8",
+                              check=True).stdout
+
+    if not (view / ".git").exists():
+        shutil.rmtree(view, ignore_errors=True)
+        view.mkdir(parents=True)
+        for rel in git("ls-files", "-z", "--", "src", cwd=ws).split("\0"):
+            if rel.lower().endswith(".bsl"):
+                dst = view / edt_to_xml(rel)
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(ws / rel, dst)
+        git("init", "-q")
+        git("add", "-A")
+        git("-c", "user.name=bench", "-c", "user.email=bench@localhost", "commit", "-q", "-m", "baseline")
+    else:
+        git("reset", "-q", "--hard")
+        git("clean", "-q", "-fd")
+    git("add", "-A", "-N", cwd=ws)
+    for line in git("status", "--porcelain", "-z", "--", "src", cwd=ws).split("\0"):
+        if len(line) < 4:
+            continue
+        rel = line[3:]
+        dst = view / (edt_to_xml(rel) if rel.lower().endswith(".bsl") else rel)
+        if (ws / rel).exists():
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(ws / rel, dst)
+        elif dst.exists():
+            dst.unlink()
+    return view
+
+
 def check_call_sites(instance: dict, ws) -> dict:
     """Signature change: the method got the new parameter last, without a default, and every call site of the truth
     still calls it and fills that parameter (one argument per parameter, the last one not omitted)."""
@@ -230,9 +293,9 @@ def score(instance: dict, answer: str, ws=None, ib=None) -> dict:
     if spec["type"] == "query-result":
         return check_query_result(instance, ws, ib)
     if spec["type"] == "call-sites":
-        return check_call_sites(instance, ws)
+        return check_call_sites(instance, xml_view(ws))
     if spec["type"] == "cleanup":
-        return check_cleanup(instance, ws)
+        return check_cleanup(instance, xml_view(ws))
     obj = last_json(answer)
     if spec["type"] == "set":
         return check_set(obj, instance["truth"], spec)
