@@ -183,6 +183,25 @@ class StabilityTest(unittest.TestCase):
         self.assertEqual((st["repeat"], st["prefix"], st["cut_signalled"], st["empty"]),
                          ("differs", "differs", False, "bare"))
 
+    def test_small_limit_applies_by_the_reference_not_by_the_answer(self):
+        # the server finds 2 of the 5 reference callers: the question still counts, marked as an answer shorter
+        # than the limit instead of being left out
+        def reply(tool, args):
+            names = list("AB") if args["function_name"] == "Do" else []
+            return ci_callers(names, args["function_name"], args["limit"], hint="Символ не найден")
+        c = ScriptClient(reply)
+        [q] = sp.questions(self.INST)
+        a = sp.ask(c, "regsorm", q)
+        st = sp.stability(c, "regsorm", q, a)
+        self.assertEqual(st["prefix"], "short")
+        self.assertNotIn("cut_signalled", st)
+
+    def test_limit_is_set_inside_rlm_code_and_on_a_unica_node(self):
+        code = sp._with_limit("rlm_execute", {"session_id": "s", "code": "find_callers_context('Do', limit=2000)"}, 3)
+        self.assertIn("limit=3)", code["code"])
+        self.assertEqual(sp._with_limit("unica.view", {"at": "main:CommonModule.M.Method.Do.Caller"}, 3)["limit"], 3)
+        self.assertIsNone(sp._with_limit("find_event_subscriptions", {"name": "X"}, 3))
+
     def test_tables_render(self):
         rows = [{"server": "regsorm", "version": "1", "stability": {"repeat": "same", "empty": "bare"}}]
         t = sp.stability_table(rows)

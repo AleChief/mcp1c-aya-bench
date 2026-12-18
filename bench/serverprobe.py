@@ -188,6 +188,22 @@ def _has_hint(text: str) -> bool:
     return bool(HINT_WORDS.search(text))
 
 
+# the small-limit check runs on the same questions for every server: "who calls" questions whose reference holds more
+# places than the limit (not on the length of the server's own answer, which made the count differ between servers)
+PREFIX_KINDS = ("callers",)
+
+
+def _with_limit(tool: str, args: dict, small: int) -> dict | None:
+    """The same call with a small limit, or None when the call has no limit to set."""
+    if "limit" in args:
+        return {**args, "limit": small}
+    if tool == "rlm_execute" and "limit=2000" in args.get("code", ""):     # the limit is an argument inside the code
+        return {**args, "code": args["code"].replace("limit=2000", f"limit={small}")}
+    if tool == "unica.view":                                               # a node collection pages by offset/limit
+        return {**args, "limit": small}
+    return None
+
+
 def stability(client, server_id: str, q: Question, base: Answer, repo: str = "default", small: int = 3) -> dict:
     """Invariants of one answer, borrowed from the rlm bench idea list:
 
@@ -203,8 +219,11 @@ def stability(client, server_id: str, q: Question, base: Answer, repo: str = "de
     tool, args, score = ASK[(server_id, q.kind)](q, repo)
     rep = _call_scored(client, server_id, tool, args, score, q)
     out["repeat"] = "error" if rep.error else "same" if rep.items == base.items else "differs"
-    if "limit" in args and len(base.items) > small:
-        cut = _call_scored(client, server_id, tool, {**args, "limit": small}, score, q, all_pages=False)
+    cut_args = _with_limit(tool, args, small) if q.kind in PREFIX_KINDS and truth_size(q) > small else None
+    if cut_args is not None and len(base.items) <= small:
+        out["prefix"] = "short"     # the full answer itself is no longer than the limit: nothing to cut
+    elif cut_args is not None:
+        cut = _call_scored(client, server_id, tool, cut_args, score, q, all_pages=False)
         if cut.error:
             out["prefix"] = "error"
         else:
@@ -639,7 +658,10 @@ def _unica_callers(q, repo):
 def _unica_callers_graph(q, repo):
     """unica 0.18.0: the Caller branch of the method node, the call its own code-search skill names for "who calls"."""
     def score(q, text, a):
-        rows = [it for pg in _unica_pages(text) for it in ((pg.get("data") or {}).get("items") or [])]
+        pages = _unica_pages(text)
+        rows = [it for pg in pages for it in ((pg.get("data") or {}).get("items") or [])]
+        total = max([(pg.get("data") or {}).get("total") or 0 for pg in pages] or [0])
+        a.truncated = total > len(rows)
         _score_set(a, _callers_set(q), [x for x in (unica_place(it.get("at", "")) for it in rows) if x])
     return "unica.view", {"at": f"main:CommonModule.{q.vars['module']}.Method.{q.vars['method']}.Caller"}, score
 
@@ -918,7 +940,7 @@ def table(rows: list[dict]) -> str:
 
 
 STAB_COLS = (("repeat", {"same": "да", "differs": "НЕТ"}), ("prefix", {"head": "да", "subset": "подмножество",
-             "differs": "НЕТ"}), ("cut_signalled", {True: "да", False: "НЕТ"}), ("empty", {"hint": "с подсказкой",
+             "differs": "НЕТ", "short": "ответ короче лимита"}), ("cut_signalled", {True: "да", False: "НЕТ"}), ("empty", {"hint": "с подсказкой",
              "bare": "пустой", "items": "НАШЁЛ"}))
 
 
