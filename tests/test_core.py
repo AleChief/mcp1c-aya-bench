@@ -484,3 +484,17 @@ class InterleaveTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class EdtLayoutTest(unittest.TestCase):
+    def test_edt_module_paths_map_to_the_designer_layout(self):
+        from bench.check import edt_to_xml, xml_to_edt
+        cases = {"src/CommonModules/Sales/Module.bsl": "CommonModules/Sales/Ext/Module.bsl",
+                 "src/Documents/Order/Forms/Item/Module.bsl": "Documents/Order/Forms/Item/Ext/Form/Module.bsl",
+                 "src/CommonForms/Main/Module.bsl": "CommonForms/Main/Ext/Form/Module.bsl",
+                 "src/Documents/Order/ObjectModule.bsl": "Documents/Order/Ext/ObjectModule.bsl",
+                 "src/Catalogs/Goods/Commands/Open/CommandModule.bsl": "Catalogs/Goods/Commands/Open/Ext/CommandModule.bsl",
+                 "src/Configuration/ManagedApplicationModule.bsl": "Ext/ManagedApplicationModule.bsl"}
+        for edt, xml in cases.items():
+            self.assertEqual(edt_to_xml(edt), xml)
+        self.assertEqual(xml_to_edt("CommonModules/Sales/Ext/Module.bsl"), "src/CommonModules/Sales/Module.bsl")

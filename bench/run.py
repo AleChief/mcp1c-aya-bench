@@ -304,6 +304,11 @@ class _Slot:
         self.code = self.live[0].src if self.live else self.ws   # the sources root inside the workspace
         self.down = 0  # sessions in a row left unscored because the server was not connected
 
+    def reset(self) -> None:
+        touched = env.reset(self.ws, self.keep, self.src, self.code)
+        for s in self.live:
+            s.after_reset(touched)
+
     def stop(self) -> None:
         for s in self.live:
             s.stop_daemon()
@@ -361,7 +366,7 @@ def _session(slot: _Slot, inst: dict, rep: int, out: Path, model_id: str, model:
         if not err:
             break
         if access == "write":
-            env.reset(ws, slot.keep, slot.src, slot.code)
+            slot.reset()
         what, detail, waits = err
         if attempt > len(waits):
             break
@@ -386,7 +391,7 @@ def _session(slot: _Slot, inst: dict, rep: int, out: Path, model_id: str, model:
                "model": model_id, "run": rep, "mask": mask})
     if access == "write":
         (out / "diff.patch").write_text(env.diff(ws), encoding="utf-8")
-        env.reset(ws, slot.keep, slot.src, slot.code)
+        slot.reset()
     (out / "score.json").write_text(json.dumps(sc, ensure_ascii=False, indent=1), encoding="utf-8")
     log(f"  {slot.name} {inst['instance']} run{rep}: passed={sc['passed']} r={sc.get('recall')} "
         f"p={sc.get('precision')} {sc.get('reason', '')} "
