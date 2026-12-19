@@ -102,8 +102,10 @@ def fetch(server_id: str, version: str) -> str:
         if not (src / ".git").exists():
             subprocess.run(["git", "init", "-q", str(src)], check=True)
             subprocess.run(["git", "-C", str(src), "fetch", "-q", "--depth", "1", g["repo"], g["commit"]], check=True)
-            subprocess.run(["git", "-C", str(src), "-c", "advice.detachedHead=false", "checkout", "-q", "FETCH_HEAD"], check=True)
-        if not (d / v["exe"]).exists():
+            subprocess.run(["git", "-C", str(src), "-c", "advice.detachedHead=false", "-c", "core.longpaths=true", "checkout", "-q", "FETCH_HEAD"], check=True)
+        exe = d / v["exe"]
+        # a build left from an earlier pin (other flags, same commit) is rebuilt, not reported as tampered
+        if not exe.exists() or (v.get("sha256") and sha256(exe) != v["sha256"]):
             subprocess.run(g["build"], cwd=src, check=True, env={**os.environ, **(g.get("env") or {})})
         verify(server_id, version)
         return f"built {g['commit'][:8]}, sha256 {sha256(d / v['exe'])}"
@@ -134,7 +136,7 @@ def fetch_agent(server_id: str, version: str) -> Path | None:
             if not (dest / ".git").exists():
                 subprocess.run(["git", "init", "-q", str(dest)], check=True)
                 subprocess.run(["git", "-C", str(dest), "fetch", "-q", "--depth", "1", f["git"], f["commit"]], check=True)
-                subprocess.run(["git", "-C", str(dest), "-c", "advice.detachedHead=false", "checkout", "-q", "FETCH_HEAD"], check=True)
+                subprocess.run(["git", "-C", str(dest), "-c", "advice.detachedHead=false", "-c", "core.longpaths=true", "checkout", "-q", "FETCH_HEAD"], check=True)
             head = subprocess.run(["git", "-C", str(dest), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
             if head != f["commit"]:
                 raise IntegrityError(f"{server_id} {version}: {f['dest']} at {head or 'nothing'}, manifest {f['commit']}")

@@ -169,6 +169,19 @@ class ManifestTest(unittest.TestCase):
                     if v.get("git"):
                         self.assertRegex(v["git"].get("commit", ""), r"^[0-9a-f]{40}$")
 
+    def test_go_builds_from_source_are_pinned_reproducibly(self):
+        # the sha256 of a Go build holds on another machine only without local paths and VCS stamps, on one toolchain
+        for path in sorted((ROOT / "servers").glob("*/server.yaml")):
+            for ver, v in env.load_yaml(path)["versions"].items():
+                g = v.get("git") or {}
+                if g.get("build", [])[:2] != ["go", "build"]:
+                    continue
+                with self.subTest(server=path.parent.name, version=ver):
+                    self.assertRegex(v.get("sha256", ""), r"^[0-9a-f]{64}$")
+                    self.assertIn("-trimpath", g["build"])
+                    self.assertIn("-buildvcs=false", g["build"])
+                    self.assertRegex((g.get("env") or {}).get("GOTOOLCHAIN", ""), r"^go\d+\.\d+\.\d+$")
+
     def test_tasks_have_prompt_truth_check_budget(self):
         for path in sorted((ROOT / "tasks").glob("*/*/task.yaml")):
             t = env.load_yaml(path)
