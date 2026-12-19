@@ -661,6 +661,48 @@ class SecretsTest(unittest.TestCase):
         self.assertEqual(session.call_args.kwargs["extra_env"], {"BENCH_TEST_KEY": "value"})
 
 
+CLIENT_TREE = r"""
+import json, os, subprocess, sys, time
+child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
+open(sys.argv[1], "w").write(str(child.pid))
+sys.stdin.read()
+print(json.dumps({"type": "system", "subtype": "init", "key": os.environ.get("BENCH_TEST_KEY")}), flush=True)
+time.sleep(30)
+"""
+
+
+class SessionTimeoutTest(unittest.TestCase):
+    def test_budget_ends_the_client_and_what_it_started(self):
+        import os
+        import signal
+        import tempfile
+        import time
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as tmp:
+            pid_file = Path(tmp, "child.pid")
+            cmd = [sys.executable, "-c", CLIENT_TREE, str(pid_file)]
+            t0 = time.time()
+            with mock.patch.object(agent, "claude_command", return_value=cmd):
+                meta = agent.run_session("prompt", "m", {}, [], Path(tmp), Path(tmp, "out"), timeout_s=3,
+                                         extra_env={"BENCH_TEST_KEY": "value"})
+            took = time.time() - t0
+            child = int(pid_file.read_text())
+            transcript = Path(tmp, "out", "transcript.jsonl").read_text(encoding="utf-8")
+            if os.name == "nt":
+                time.sleep(1)
+                alive = env._alive(child)
+            else:
+                alive = False
+                try:
+                    os.kill(child, signal.SIGKILL)   # no process tree kill there: clean up after the test
+                except OSError:
+                    pass
+        self.assertTrue(meta["timed_out"])
+        self.assertLess(took, 20)
+        self.assertFalse(alive)
+        self.assertIn('"key": "value"', transcript)
+
+
 if __name__ == "__main__":
     unittest.main()
 

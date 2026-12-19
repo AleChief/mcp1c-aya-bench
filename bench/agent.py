@@ -10,6 +10,7 @@ import json
 import os
 import shutil
 import subprocess
+import threading
 import time
 from collections import Counter
 from pathlib import Path
@@ -154,6 +155,22 @@ def parse_transcript(lines: list[str]) -> dict:
     }
 
 
+def _kill_tree(proc: subprocess.Popen) -> None:
+    """End the client with everything it started: through npm it is cmd.exe, then node, then the MCP servers."""
+    if os.name == "nt":
+        subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], capture_output=True)
+    if proc.poll() is None:
+        proc.kill()
+
+
+def _feed(pipe, data: bytes) -> None:
+    try:
+        pipe.write(data)
+        pipe.close()
+    except OSError:
+        pass   # the client exited before reading the prompt: its exit code and stderr say why
+
+
 def run_session(prompt: str, model: str, servers: dict[str, dict], builtins: list[str], workdir: Path, out: Path,
                 timeout_s: int, slash_commands: bool = False, setup: dict | None = None,
                 extra_env: dict | None = None) -> dict:
@@ -162,14 +179,33 @@ def run_session(prompt: str, model: str, servers: dict[str, dict], builtins: lis
     out.mkdir(parents=True, exist_ok=True)
     (out / "prompt.txt").write_text(prompt, encoding="utf-8")
     cmd = claude_command(model, mcp_config(servers, out / "mcp.json"), builtins, list(servers), slash_commands, setup)
-    started, timed_out = time.time(), False
-    try:
-        proc = subprocess.run(cmd, input=prompt.encode("utf-8"), capture_output=True,
-                              env={**subscription_env(), **(extra_env or {})},
-                              cwd=workdir, timeout=timeout_s)
-        stdout, stderr, rc = proc.stdout, proc.stderr, proc.returncode
-    except subprocess.TimeoutExpired as exc:
-        timed_out, stdout, stderr, rc = True, exc.stdout or b"", exc.stderr or b"", None
+    started, timed_out, rc = time.time(), False, None
+    # output goes to files, not pipes: a process the kill missed must not hold the session open through an inherited
+    # pipe, and the budget is enforced on the whole process tree (a .cmd client is cmd.exe -> node -> servers)
+    raw_out, raw_err = out / ".stdout.part", out / ".stderr.part"
+    with open(raw_out, "wb") as fo, open(raw_err, "wb") as fe:
+        proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=fo, stderr=fe, cwd=workdir,
+                                env={**subscription_env(), **(extra_env or {})},
+                                creationflags=getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
+        threading.Thread(target=_feed, args=(proc.stdin, prompt.encode("utf-8")), daemon=True).start()
+        try:
+            rc = proc.wait(timeout_s)
+        except subprocess.TimeoutExpired:
+            timed_out = True
+            _kill_tree(proc)
+            try:
+                proc.wait(30)
+            except subprocess.TimeoutExpired:
+                pass
+        except BaseException:   # Ctrl+C or an error in the runner: no client is left running
+            _kill_tree(proc)
+            raise
+    stdout, stderr = raw_out.read_bytes(), raw_err.read_bytes()
+    for f in (raw_out, raw_err):
+        try:
+            f.unlink()
+        except OSError:
+            pass   # still held by a process outside the tree
     text = stdout.decode("utf-8", "replace")
     (out / "transcript.jsonl").write_text(text, encoding="utf-8")
     if stderr:
