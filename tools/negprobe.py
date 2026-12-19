@@ -174,18 +174,18 @@ def main():
                     time.sleep(1)
             for k in cs:
                 q = sp.Question("neg", k["kind"], k["vars"], [])
-                ed = k.get("edit")
-                if ed:
-                    path = Path(ed["path"]); src = path.read_bytes()
-                    text = src.decode("utf-8-sig")
-                    new = re.sub(ed["rx"], lambda m: m.group(1) + k["vars"]["name"] + GONE + m.group(2), text, count=1)
-                    path.write_bytes((b"\xef\xbb\xbf" if src.startswith(b"\xef\xbb\xbf") else b"") + new.encode("utf-8"))
-                    time.sleep(a.settle)
-                try:
+                ed, src = k.get("edit"), None
+                try:   # the rename is put back even when the run is interrupted during the edit or the wait
+                    if ed:
+                        path = Path(ed["path"]); src = path.read_bytes()
+                        text = src.decode("utf-8-sig")
+                        new = re.sub(ed["rx"], lambda m: m.group(1) + k["vars"]["name"] + GONE + m.group(2), text, count=1)
+                        path.write_bytes((b"\xef\xbb\xbf" if src.startswith(b"\xef\xbb\xbf") else b"") + new.encode("utf-8"))
+                        time.sleep(a.settle)
                     repo = sp.START[a.server](c, s.ws) if a.server in sp.START else "default"
                     ans = sp.ask(c, ask_id, q, repo, available)
                 finally:
-                    if ed:
+                    if src is not None:
                         path.write_bytes(src)
                 if a.server in sp.START:
                     c.call(sp.END[a.server], {"session_id": repo}, timeout=60)

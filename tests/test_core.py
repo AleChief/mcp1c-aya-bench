@@ -548,6 +548,35 @@ class InterleaveTest(unittest.TestCase):
         self.assertEqual(started[3:], ["stop A", "stop B", "stop C"])
 
 
+class WorkspaceResetTest(unittest.TestCase):
+    """An agent's edit never outlives its session: not after a failed check, not after an interrupted series."""
+
+    def test_slot_resets_its_workspace_before_the_first_session(self):
+        from unittest import mock
+        with mock.patch.object(run, "prepare", return_value=({}, [], Path("ws"))), \
+                mock.patch.object(run, "agent_setup", return_value={}), \
+                mock.patch.object(env, "manifest", return_value={}), \
+                mock.patch.object(env, "config_paths", return_value={"xml": "dump"}), \
+                mock.patch.object(env, "reset", return_value=[]) as reset:
+            run._Slot({"toolset": "baseline", "version": None}, "cfg", "55", lambda m: None, Path("results"))
+        reset.assert_called_once()
+
+    def test_write_session_is_reset_when_the_check_fails(self):
+        import tempfile
+        from types import SimpleNamespace
+        from unittest import mock
+        slot = SimpleNamespace(ts={"toolset": "baseline", "version": None}, tset={"builtins": {"read": [], "write": []}},
+                               ws=Path("ws"), code=Path("ws"), servers={}, setup={}, live=[], down=0, name="baseline",
+                               reset=mock.Mock())
+        inst = {"prompt": "p", "budget": {"minutes": 1}, "access": "write", "instance": "i", "task": "t"}
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.object(run.agent, "run_session", return_value={"wall_s": 1}), \
+                mock.patch.object(run.check, "score", side_effect=ValueError("check failed")):
+            with self.assertRaises(ValueError):
+                run._session(slot, inst, 1, Path(tmp), "m", {"model": "m"}, "55", None, lambda m: None)
+        slot.reset.assert_called_once()
+
+
 if __name__ == "__main__":
     unittest.main()
 

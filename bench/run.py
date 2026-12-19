@@ -311,6 +311,7 @@ class _Slot:
         self.src = Path(env.config_paths(config_id)[self.live[0].m.get("source", "xml") if self.live else "xml"])
         self.code = self.live[0].src if self.live else self.ws   # the sources root inside the workspace
         self.down = 0  # sessions in a row left unscored because the server was not connected
+        self.reset()   # an interrupted series may have left an agent's edit in the workspace
 
     def reset(self) -> None:
         touched = env.reset(self.ws, self.keep, self.src, self.code)
@@ -390,16 +391,19 @@ def _session(slot: _Slot, inst: dict, rep: int, out: Path, model_id: str, model:
         return
     slot.down = 0
     t_to = time.strftime("%Y-%m-%dT%H:%M:%S.999Z", time.gmtime(time.time() + 5))
-    sc = check.score(inst, meta.get("answer", ""), slot.code, ib)
-    for s in slot.live:
-        if s.v.get("sub_llm"):
-            sc.update(_sub_llm_usage(s.v["sub_llm"], t_from, t_to))
-    sc.update({"instance": inst["instance"], "task": inst["task"], "block": inst["block"],
-               "hard_class": inst["hard_class"], "toolset": ts["toolset"], "version": ts["version"],
-               "model": model_id, "run": rep, "mask": mask})
-    if access == "write":
-        (out / "diff.patch").write_text(env.diff(ws), encoding="utf-8")
-        slot.reset()
+    try:
+        sc = check.score(inst, meta.get("answer", ""), slot.code, ib)
+        for s in slot.live:
+            if s.v.get("sub_llm"):
+                sc.update(_sub_llm_usage(s.v["sub_llm"], t_from, t_to))
+        sc.update({"instance": inst["instance"], "task": inst["task"], "block": inst["block"],
+                   "hard_class": inst["hard_class"], "toolset": ts["toolset"], "version": ts["version"],
+                   "model": model_id, "run": rep, "mask": mask})
+        if access == "write":
+            (out / "diff.patch").write_text(env.diff(ws), encoding="utf-8")
+    finally:
+        if access == "write":   # the next session must not see this agent's edit, whatever the check did
+            slot.reset()
     (out / "score.json").write_text(json.dumps(sc, ensure_ascii=False, indent=1), encoding="utf-8")
     log(f"  {slot.name} {inst['instance']} run{rep}: passed={sc['passed']} r={sc.get('recall')} "
         f"p={sc.get('precision')} {sc.get('reason', '')} "
