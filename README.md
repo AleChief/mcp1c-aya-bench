@@ -40,11 +40,16 @@ SHA-256.
 [Серия ERP WE](#серия-erp-we-английский-код).
 
 ```
+python tools/recount.py erp-we-2.6.3.45                                    # эталон вызывающих для промахов: <work>/probe/recount.json
 python tools/fullprobe.py freeze erp-we-2.6.3.45 --set cases.json          # вопросы и эталон из вашей выгрузки
 python tools/fullprobe.py run <mcp> <версия> erp-we-2.6.3.45 --set cases.json --out full.json
 python tools/fullprobe.py table full.json other.json                        # сводка по видам вопросов, версии рядом
 python tools/negprobe.py <mcp> <версия> erp-we-2.6.3.45 --n 10 --edits --settle 5 --out neg.json   # ложный ноль, отставание индекса
 ```
+
+Прямые пробы до 19.12.2026 шли на `recount.json`, построенном 15.12 до того, как генератор научился находить вызов
+через модуль, переданный параметром. Нынешний `recount.py` на той же выгрузке даёт 149 тех же методов из 150 и у трёх
+методов на одного вызывающего больше, поэтому новое построение может дать немного другие вопросы `missing.*`.
 
 `<mcp>` — каталог в `servers/` (`regsorm`, `feenlace`, `rlm`, `unica`, `edt-mcp`), `<версия>` — ключ из его `server.yaml`.
 EDT-MCP стенд не запускает: 1C:EDT с плагином должна быть открыта, проект `ERPWE` собран (состояние `ready` в

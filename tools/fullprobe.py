@@ -1,7 +1,7 @@
 """One frozen question set for every server, without an agent, and one verdict rule for all of them.
 
     python tools/fullprobe.py freeze  <config> --set <cases.json>
-    python tools/fullprobe.py run     <server> <version> <config> --set <cases.json> --out <rows.json> [--ask id] [--only class,..]
+    python tools/fullprobe.py run     <server> <version> <config> --set <cases.json> --out <rows.json> [--ask id] [--only "class|class"]
     python tools/fullprobe.py table   <rows.json> ...
 
 Verdicts: ok - every reference item is in the answer (for a question about a missing thing: nothing is returned);
@@ -87,7 +87,7 @@ def direct_calls(root: Path, seed: int, count: int) -> list[tuple]:
     return out
 
 
-def freeze(root: Path, work: Path, seed: int = 23) -> list[dict]:
+def freeze(root: Path, work: Path, config: str, seed: int = 23) -> list[dict]:
     rnd, out = random.Random(seed), []
 
     def add(cls, kind, vars_, truth, subset=False):
@@ -134,8 +134,8 @@ def freeze(root: Path, work: Path, seed: int = 23) -> list[dict]:
             c["kind"], c["vars"], c["truth"])
     for vars_, sites in direct_calls(root, seed, 20):
         add("callers.direct", "callers", vars_, sites)
-    ref = json.loads((work / "probe" / "recount.json").read_text(encoding="utf-8"))
-    for c in negprobe.cases(root, ref, 10, 7, work / "probe" / "negprobe-defs2-erp-we-2.6.3.45.json"):
+    ref = negprobe.load_reference(work / "probe" / "recount.json")
+    for c in negprobe.cases(root, ref, 10, 7, work / "probe" / f"negprobe-defs2-{config}.json"):
         add("missing." + c["category"], c["kind"], c["vars"], [])
     return out
 
@@ -199,7 +199,7 @@ def run(a) -> None:
             available = {t["name"] for t in c.list_tools()}
             ready = sp.READY.get(a.server)
             for _ in range(600 if ready else 0):
-                if not c.call(ready["tool"], ready["args"], timeout=300).is_error:
+                if c.call(ready["tool"], ready["args"], timeout=300).ok:
                     break
                 time.sleep(1)
             for k in cases:
@@ -268,8 +268,7 @@ def main():
     a = ap.parse_args()
     if a.cmd == "freeze":
         metadata.set_language(env.manifest("configs", a.config).get("language", "ru"))
-        s = env.Server("rlm", "1.53.0", a.config)
-        cs = freeze(Path(s.src), Path(env.machine()["work"]))
+        cs = freeze(Path(env.config_paths(a.config)["xml"]), Path(env.machine()["work"]), a.config)
         Path(a.set).write_text(json.dumps(cs, ensure_ascii=False, indent=1), encoding="utf-8")
         n = {}
         for c in cs:

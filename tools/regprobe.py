@@ -65,6 +65,16 @@ def cases(root: Path, frozen: list[dict], seed: int) -> list[dict]:
     return out
 
 
+def frozen_dirs(work: Path, names: list[str]) -> list[Path]:
+    """The frozen task sets the caller and subscription questions come from: a missing one would drop its classes
+    without a word, so it stops the probe."""
+    dirs = [work / "frozen" / n for n in names]
+    missing = [str(d) for d in dirs if not d.is_dir()]
+    if missing:
+        raise SystemExit(f"frozen set not found: {', '.join(missing)} (python -m bench freeze, see README)")
+    return dirs
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("server"); ap.add_argument("version"); ap.add_argument("config")
@@ -76,8 +86,7 @@ def main():
     env.set_affinity(os.getpid(), "0x" + a.mask)
     s = env.Server(a.server, a.version, a.config)
     metadata.set_language(env.manifest("configs", a.config).get("language", "ru"))
-    work = Path(a.out).resolve().parents[1]
-    cs = cases(Path(s.xml_src), sp.load_frozen([work / "frozen" / f for f in a.frozen]), a.seed)
+    cs = cases(Path(s.xml_src), sp.load_frozen(frozen_dirs(Path(env.machine()["work"]), a.frozen)), a.seed)
     ask_id = a.ask or a.server
     s.start_daemon(a.mask)
     e = s.mcp_entry()
@@ -89,7 +98,7 @@ def main():
             ready = sp.READY.get(a.server)
             if ready:
                 for _ in range(600):
-                    if not c.call(ready["tool"], ready["args"], timeout=300).is_error:
+                    if c.call(ready["tool"], ready["args"], timeout=300).ok:
                         break
                     time.sleep(1)
             for k in cs:

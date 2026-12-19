@@ -3,8 +3,9 @@ name: Dach-Coin/rlm-tools-bsl
 source: xml
 capabilities: [read]
 versions:
-  "1.53.0": {date: 2026-11-26, pypi: "rlm-tools-bsl==1.53.0", exe: .venv/Scripts/rlm-tools-bsl.exe,
-             index_exe: .venv/Scripts/rlm-bsl-index.exe}
+  # requirements: the release and its dependencies as installed for the measured series, each pinned by sha256
+  "1.53.0": {date: 2026-11-26, pypi: "rlm-tools-bsl==1.53.0", requirements: requirements-1.53.0.txt,
+             exe: .venv/Scripts/rlm-tools-bsl.exe, index_exe: .venv/Scripts/rlm-bsl-index.exe}
   # the same release with llm_query enabled: a second model (Claude Haiku 5.5, no reasoning) through a local OmniRoute
   # gateway to OpenRouter; the gateway key comes from the environment, its calls are counted from the gateway log
   "1.53.0+llm": {date: 2026-11-26, label: "1.53.0 + llm_query (Haiku 5.5)", same_build_as: "1.53.0",

@@ -262,7 +262,7 @@ def main() -> int:
             names = {t["name"] for t in c.list_tools()}
             ready = sp.READY.get(a.server)
             for _ in range(120 if ready else 0):
-                if not c.call(ready["tool"], ready["args"], timeout=120).is_error:
+                if c.call(ready["tool"], ready["args"], timeout=120).ok:
                     break
                 time.sleep(1)
             repo = sp.START[a.server](c, s.ws) if a.server in sp.START else "default"

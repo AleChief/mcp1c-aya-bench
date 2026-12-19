@@ -65,19 +65,27 @@ def _warmup(s) -> float:
     import time
     from .mcp_client import StdioClient
     import re
-    w, e = s.warmup_spec(), s.mcp_entry()
+    w, e = s.warmup_spec(), s.client_entry()
     c = StdioClient(e["command"], cwd=e["cwd"], env=e["env"])
     t0 = time.time()
+    deadline = t0 + w.get("timeout", 900)
+
+    def call(tool: str, args: dict):
+        # a call that times out or gets a JSON-RPC error is a failed attempt, never a ready server
+        return c.call(tool, args, timeout=max(1.0, min(600.0, deadline - time.time())))
+
     try:
         c.initialize()
         c.list_tools()
-        while time.time() - t0 < w.get("timeout", 900):
-            r = c.call(w["tool"], w.get("args", {}), timeout=600)
+        while time.time() < deadline:
+            r = call(w["tool"], w.get("args", {}))
             # a server may answer with a receipt "still working, call <tool> with {...}" and finish in the background
-            while not r.is_error and (nxt := _receipt_next(r)) and time.time() - t0 < w.get("timeout", 900):
-                r = c.call(nxt[0], {**nxt[1], **w.get("poll_args", {})}, timeout=600)
-            if not r.is_error:
+            while r.ok and (nxt := _receipt_next(r)) and time.time() < deadline:
+                r = call(nxt[0], {**nxt[1], **w.get("poll_args", {})})
+            if r.ok and not _receipt_next(r):
                 return time.time() - t0
+            if c.proc.poll() is not None:
+                raise RuntimeError(f"{s.id}: server exited during the warm-up (code {c.proc.returncode})")
             time.sleep(w.get("retry_s", 1))
         raise RuntimeError(f"{s.id}: warm-up call never succeeded")
     finally:
@@ -147,7 +155,7 @@ def prepare(ts: dict, config_id: str, mask: str, log, results: Path | None = Non
         if s.v.get("agent"):
             from .fetch import fetch_agent
             fetch_agent(sid, ts["version"])  # a plugin may also start the server: needed before the warm-up
-        s.export_secrets()
+        s.load_secrets()
         prepare_workspace(s, log)
         fixed = env.restore_mtimes(s.src, Path(env.config_paths(config_id)[s.m.get("source", "xml")]))
         if fixed:
@@ -303,6 +311,9 @@ class _Slot:
         self.src = Path(env.config_paths(config_id)[self.live[0].m.get("source", "xml") if self.live else "xml"])
         self.code = self.live[0].src if self.live else self.ws   # the sources root inside the workspace
         self.down = 0  # sessions in a row left unscored because the server was not connected
+        # secrets of this slot's servers: given to this slot's agent client only, dropped when the slot stops
+        self.secrets = {k: v for s in self.live for k, v in s.secrets.items()}
+        self.reset()   # an interrupted series may have left an agent's edit in the workspace
 
     def reset(self) -> None:
         touched = env.reset(self.ws, self.keep, self.src, self.code)
@@ -313,6 +324,8 @@ class _Slot:
         for s in self.live:
             s.stop_daemon()
             s.stop_spawned()
+            s.secrets.clear()
+        self.secrets.clear()
 
 
 def _open_ib(config_id: str):
@@ -361,7 +374,7 @@ def _session(slot: _Slot, inst: dict, rep: int, out: Path, model_id: str, model:
         t_from = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime())
         meta = agent.run_session(inst["prompt"], model["model"], slot.servers, builtins, ws, out,
                                  int(inst["budget"]["minutes"] * 60), tset.get("slash_commands", False),
-                                 slot.setup)
+                                 slot.setup, extra_env=slot.secrets)
         err = _stand_error(meta)
         if not err:
             break
@@ -382,16 +395,19 @@ def _session(slot: _Slot, inst: dict, rep: int, out: Path, model_id: str, model:
         return
     slot.down = 0
     t_to = time.strftime("%Y-%m-%dT%H:%M:%S.999Z", time.gmtime(time.time() + 5))
-    sc = check.score(inst, meta.get("answer", ""), slot.code, ib)
-    for s in slot.live:
-        if s.v.get("sub_llm"):
-            sc.update(_sub_llm_usage(s.v["sub_llm"], t_from, t_to))
-    sc.update({"instance": inst["instance"], "task": inst["task"], "block": inst["block"],
-               "hard_class": inst["hard_class"], "toolset": ts["toolset"], "version": ts["version"],
-               "model": model_id, "run": rep, "mask": mask})
-    if access == "write":
-        (out / "diff.patch").write_text(env.diff(ws), encoding="utf-8")
-        slot.reset()
+    try:
+        sc = check.score(inst, meta.get("answer", ""), slot.code, ib)
+        for s in slot.live:
+            if s.v.get("sub_llm"):
+                sc.update(_sub_llm_usage(s.v["sub_llm"], t_from, t_to))
+        sc.update({"instance": inst["instance"], "task": inst["task"], "block": inst["block"],
+                   "hard_class": inst["hard_class"], "toolset": ts["toolset"], "version": ts["version"],
+                   "model": model_id, "run": rep, "mask": mask})
+        if access == "write":
+            (out / "diff.patch").write_text(env.diff(ws), encoding="utf-8")
+    finally:
+        if access == "write":   # the next session must not see this agent's edit, whatever the check did
+            slot.reset()
     (out / "score.json").write_text(json.dumps(sc, ensure_ascii=False, indent=1), encoding="utf-8")
     log(f"  {slot.name} {inst['instance']} run{rep}: passed={sc['passed']} r={sc.get('recall')} "
         f"p={sc.get('precision')} {sc.get('reason', '')} "
