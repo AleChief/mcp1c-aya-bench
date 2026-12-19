@@ -91,6 +91,11 @@ versions:
                      git: {repo: "https://github.com/feenlace/mcp-1c", commit: 1641b55fcef6dab3c431b11617abb38a0079543b, sha256: a1ca229fbad2405bd4713e82c41572d83493b32e8157e5e4b07a999a1c331e0a,
                            env: {CGO_ENABLED: "0", GOOS: windows, GOARCH: amd64},
                            build: [go, build, -ldflags, "-s -w -X main.version=dev-1641b55", -o, ../mcp-1c-windows-amd64.exe, ./cmd/mcp-1c/]}}
+  # main after the cut-off, only to answer feenlace #106 (path errors of image_grid / register_schema); not in any suite
+  "1.25.1+ba99317": {date: 2026-12-18, label: "main ba99317", exe: mcp-1c-windows-amd64.exe,
+                     git: {repo: "https://github.com/feenlace/mcp-1c", commit: ba993176f18a4dfbd9483b93c8fdb8b0aa060686,
+                           env: {CGO_ENABLED: "0", GOOS: windows, GOARCH: amd64},
+                           build: [go, build, -ldflags, "-s -w -X main.version=dev-ba99317", -o, ../mcp-1c-windows-amd64.exe, ./cmd/mcp-1c/]}}
   "1.25.1+1bfee22+hook": {date: 2026-12-17, label: "1.25.1+ + хук стенда", same_build_as: "1.25.1+1bfee22",
                          agent: {hooks: {PreToolUse: [{matcher: "Grep|Glob|Bash|PowerShell", hooks: [{type: command, command: "python {bench_fwd}/tools/search_guard.py feenlace", timeout: 10}]}]}}}
   "1.25.1+71b8f22+hook+dump": {date: 2026-12-17, label: "1.25.1+ + хук стенда + маршрут без базы + обход подписки", same_build_as: "1.25.1+71b8f22",
