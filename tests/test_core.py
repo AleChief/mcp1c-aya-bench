@@ -577,6 +577,58 @@ class WorkspaceResetTest(unittest.TestCase):
         slot.reset.assert_called_once()
 
 
+class WorkspaceCopyTest(unittest.TestCase):
+    """The workspace is the copy every session and its reference use: a partial copy must not become one."""
+
+    def run_workspace(self, robocopy_rc, rmtree=None):
+        import shutil
+        import subprocess
+        import tempfile
+        from unittest import mock
+        real_run = subprocess.run
+
+        def fake_run(cmd, *a, **kw):
+            if cmd[0] == "robocopy":
+                Path(cmd[2], "Configuration.xml").write_text("<x/>", encoding="utf-8")
+                return subprocess.CompletedProcess(cmd, robocopy_rc, b"", b"")
+            return real_run(cmd, *a, **kw)
+
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp, True)
+        ws = Path(tmp, "cfg", "slot")
+        (ws / ".git").mkdir(parents=True)    # an earlier attempt that died before the first commit
+        with mock.patch.object(env, "machine", return_value={"workspaces": tmp}), \
+                mock.patch.object(env, "config_paths", return_value={"xml": str(Path(tmp, "dump"))}), \
+                mock.patch.object(env.subprocess, "run", side_effect=fake_run), \
+                mock.patch.object(env.shutil, "rmtree", side_effect=rmtree or shutil.rmtree):
+            try:
+                return env.workspace("cfg", "slot"), ws
+            except RuntimeError as e:
+                return e, ws
+
+    def test_failed_copy_leaves_no_workspace(self):
+        got, ws = self.run_workspace(robocopy_rc=8)
+        self.assertIsInstance(got, RuntimeError)
+        self.assertFalse(ws.exists())
+
+    def test_half_made_workspace_is_redone_on_python_3_11(self):
+        import shutil
+        import warnings
+        from unittest import mock
+
+        real_rmtree = shutil.rmtree
+
+        def rmtree_311(path, ignore_errors=False, onerror=None):   # 3.11 knows no onexc
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore", DeprecationWarning)
+                real_rmtree(path, ignore_errors, onerror)
+
+        with mock.patch.object(env.sys, "version_info", (3, 11, 9)):
+            got, ws = self.run_workspace(robocopy_rc=1, rmtree=rmtree_311)
+        self.assertEqual(got, ws)
+        self.assertTrue((ws / "Configuration.xml").exists())
+
+
 if __name__ == "__main__":
     unittest.main()
 

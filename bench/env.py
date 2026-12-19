@@ -8,6 +8,7 @@ import os
 import shutil
 import stat
 import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -106,6 +107,14 @@ def _force_remove(func, path, _exc) -> None:
     func(path)
 
 
+def _rmtree(path: Path) -> None:
+    # onexc appeared in 3.12 and onerror is deprecated there; the bench runs on 3.11 too
+    if sys.version_info >= (3, 12):
+        shutil.rmtree(path, onexc=_force_remove)
+    else:
+        shutil.rmtree(path, onerror=_force_remove)
+
+
 def workspace(config_id: str, slot: str, source: str = "xml", ignore: list[str] = (), subdir: str = "",
               files: dict[str, str] | None = None) -> Path:
     """A private copy of the configuration sources for one server version (slot), kept as a git repo
@@ -115,11 +124,14 @@ def workspace(config_id: str, slot: str, source: str = "xml", ignore: list[str] 
     if (ws / ".git").exists():
         if _git(ws, "rev-parse", "-q", "--verify", "HEAD", check=False).strip():
             return ws
-        shutil.rmtree(ws / ".git", onexc=_force_remove)  # an earlier attempt died before the first commit: redo it
+        _rmtree(ws / ".git")  # an earlier attempt died before the first commit: redo it
     src = Path(config_paths(config_id)[source])
     ws.mkdir(parents=True, exist_ok=True)
-    subprocess.run(["robocopy", str(src), str(ws / subdir), "/MIR", "/XD", ".git", ".code-index", ".claude",
-                    "/XF", "CLAUDE.md", "/NFL", "/NDL", "/NJH", "/NJS", "/NP", "/MT:4"], capture_output=True)
+    rc = subprocess.run(["robocopy", str(src), str(ws / subdir), "/MIR", "/XD", ".git", ".code-index", ".claude",
+                         "/XF", "CLAUDE.md", "/NFL", "/NDL", "/NJH", "/NJS", "/NP", "/MT:4"], capture_output=True).returncode
+    if rc >= 8:   # robocopy: below 8 everything was copied; 8 and up some files or directories were not
+        _rmtree(ws)
+        raise RuntimeError(f"robocopy {src} -> {ws} failed with code {rc}; the incomplete copy was removed")
     (ws / ".gitignore").write_text("\n".join(list(ignore) + [".bench/"]) + "\n", encoding="utf-8")
     for rel, text in (files or {}).items():
         (ws / rel).write_text(text, encoding="utf-8")
