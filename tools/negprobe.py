@@ -5,6 +5,7 @@ a method asked in a module that lacks it, a truncated or misspelt name, an objec
 name. The correct answer is always "nothing"; any returned item is a false answer. The reply is also checked for a
 hint and for the real (existing) name the near miss was made from - a hint may lead the agent to the wrong object.
 
+    python tools/recount.py erp-we-2.6.3.45      # once: the caller reference the near misses are made from
     python tools/negprobe.py rlm 1.53.0 erp-we-2.6.3.45 --mask 3F000 --out <file.json> [--no-daemon]
 """
 import argparse
@@ -44,6 +45,12 @@ def definitions(ws: Path, cache: Path) -> tuple[set, dict, set]:
     cache.write_text(json.dumps({"all": sorted(allnames), "cm": {k: sorted(v) for k, v in cm.items()},
                                  "many": sorted(many)}), encoding="utf-8")
     return allnames, cm, many
+
+
+def load_reference(path: Path) -> list[dict]:
+    if not path.exists():
+        raise SystemExit(f"{path} not found: build it with python tools/recount.py <config>")
+    return json.loads(path.read_text(encoding="utf-8"))
 
 
 def cases(ws: Path, reference: list[dict], n: int, seed: int, cache: Path, edits: bool = False,
@@ -147,7 +154,7 @@ def main():
     s = env.Server(a.server, a.version, a.config)
     a.reference = a.reference or str(Path(env.machine()["work"]) / "probe" / "recount.json")
     work = Path(a.reference).parent
-    cs = cases(s.xml_src, json.loads(Path(a.reference).read_text(encoding="utf-8")), a.n, a.seed,
+    cs = cases(s.xml_src, load_reference(Path(a.reference)), a.n, a.seed,
                work / f"negprobe-defs2-{a.config}.json", a.edits, s.ws_module)
     ask_id = a.server + "+target" if "+target" in a.version and (a.server + "+target", "callers") in sp.ASK else a.server
     ask_id = a.ask or ask_id

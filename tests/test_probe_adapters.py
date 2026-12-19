@@ -135,3 +135,24 @@ class EdtMembersTest(unittest.TestCase):
         a = sp.Answer(tool=tool)
         score(q, text, a)
         self.assertEqual((a.found, a.extra), (3, 0))
+
+
+class RecountTest(unittest.TestCase):
+    def test_reference_is_built_from_the_dump(self):
+        import tempfile
+        import negprobe
+        import recount
+        callers = "".join(f"Procedure P{i}()\n\tModule = Common.CommonModule(\"Sales\");\n\tModule.Total();\nEndProcedure\n"
+                          for i in range(3))
+        with tempfile.TemporaryDirectory() as tmp:
+            for rel, text in (("CommonModules/Sales/Ext/Module.bsl", "Function Total() Export\nReturn 0;\nEndFunction\n"),
+                              ("CommonModules/Other/Ext/Module.bsl", "Function Total() Export\nReturn 1;\nEndFunction\n"),
+                              ("Documents/Invoice/Ext/ObjectModule.bsl", callers)):
+                f = Path(tmp, rel)
+                f.parent.mkdir(parents=True, exist_ok=True)
+                f.write_text(text, encoding="utf-8")
+            rows = recount.reference(Path(tmp))
+            with self.assertRaisesRegex(SystemExit, "recount.py"):
+                negprobe.load_reference(Path(tmp, "probe", "recount.json"))
+        self.assertEqual(json.loads(json.dumps(rows)), [{"module": "Sales", "method": "Total", "namesakes": 2, "forms": {"variable": 3},
+                                 "truth": [["Documents/Invoice/Ext/ObjectModule.bsl", f"P{i}"] for i in range(3)]}])

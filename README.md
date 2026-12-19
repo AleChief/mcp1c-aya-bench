@@ -40,6 +40,7 @@ SHA-256.
 [Серия ERP WE](#серия-erp-we-английский-код).
 
 ```
+python tools/recount.py erp-we-2.6.3.45                                    # эталон вызывающих для промахов: <work>/probe/recount.json
 python tools/fullprobe.py freeze erp-we-2.6.3.45 --set cases.json          # вопросы и эталон из вашей выгрузки
 python tools/fullprobe.py run <mcp> <версия> erp-we-2.6.3.45 --set cases.json --out full.json
 python tools/fullprobe.py table full.json other.json                        # сводка по видам вопросов, версии рядом
