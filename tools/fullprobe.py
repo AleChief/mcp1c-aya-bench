@@ -199,7 +199,7 @@ def run(a) -> None:
             available = {t["name"] for t in c.list_tools()}
             ready = sp.READY.get(a.server)
             for _ in range(600 if ready else 0):
-                if not c.call(ready["tool"], ready["args"], timeout=300).is_error:
+                if c.call(ready["tool"], ready["args"], timeout=300).ok:
                     break
                 time.sleep(1)
             for k in cases:

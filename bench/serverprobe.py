@@ -881,7 +881,7 @@ def probe(server_id: str, version: str, config_id: str, instances: list[dict], m
             ready = READY.get(server_id)
             if ready:   # servers that index on start answer with an error until the index is built
                 for _ in range(600):
-                    if not c.call(ready["tool"], ready["args"], timeout=300).is_error:
+                    if c.call(ready["tool"], ready["args"], timeout=300).ok:
                         break
                     time.sleep(1)
             cost["ready_s"] = round(time.perf_counter() - t0, 1)

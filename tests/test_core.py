@@ -426,6 +426,50 @@ class SearchGuardTest(unittest.TestCase):
         self.assertIsNone(self.decide("Grep", pattern="x", path=str(ROOT / "docs")))
 
 
+FAKE_SERVER = r"""
+import json, sys
+calls = 0
+for line in sys.stdin:
+    m = json.loads(line)
+    if "id" not in m:
+        continue
+    if m["method"] == "initialize":
+        res = {"result": {"protocolVersion": "2025-06-18", "capabilities": {}, "serverInfo": {"name": "fake"}}}
+    elif m["method"] == "tools/list":
+        res = {"result": {"tools": []}}
+    else:
+        calls += 1
+        if calls <= SILENT:
+            continue
+        res = ({"error": {"code": -32602, "message": "Unknown tool"}} if calls <= FAIL else
+               {"result": {"content": [{"type": "text", "text": "ready"}]}})
+    sys.stdout.write(json.dumps({"jsonrpc": "2.0", "id": m["id"], **res}) + "\n")
+    sys.stdout.flush()
+"""
+
+
+class WarmupTest(unittest.TestCase):
+    """The warm-up repeats its call until the server really answers: a JSON-RPC error or no answer is not "ready"."""
+
+    @staticmethod
+    def server(fail=0, silent=0, timeout=5.0):
+        from types import SimpleNamespace
+        code = FAKE_SERVER.replace("SILENT", str(silent)).replace("FAIL", str(fail))
+        return SimpleNamespace(id="fake", warmup_spec=lambda: {"tool": "search", "timeout": timeout, "retry_s": 0.05},
+                               mcp_entry=lambda: {"command": [sys.executable, "-c", code], "cwd": None, "env": {}})
+
+    def test_json_rpc_error_is_not_a_ready_server(self):
+        with self.assertRaisesRegex(RuntimeError, "never succeeded"):
+            run._warmup(self.server(fail=10**9, timeout=1.0))
+
+    def test_no_answer_is_not_a_ready_server(self):
+        with self.assertRaisesRegex(RuntimeError, "never succeeded"):
+            run._warmup(self.server(silent=10**9, timeout=1.5))
+
+    def test_ready_after_errors(self):
+        self.assertLess(run._warmup(self.server(fail=3)), 5)
+
+
 class InstructionsShimTest(unittest.TestCase):
     def test_route_is_added_to_the_initialize_answer(self):
         import subprocess

@@ -169,7 +169,7 @@ def main():
             ready = sp.READY.get(a.server)
             if ready:
                 for _ in range(600):
-                    if not c.call(ready["tool"], ready["args"], timeout=300).is_error:
+                    if c.call(ready["tool"], ready["args"], timeout=300).ok:
                         break
                     time.sleep(1)
             for k in cs:

@@ -68,16 +68,24 @@ def _warmup(s) -> float:
     w, e = s.warmup_spec(), s.mcp_entry()
     c = StdioClient(e["command"], cwd=e["cwd"], env=e["env"])
     t0 = time.time()
+    deadline = t0 + w.get("timeout", 900)
+
+    def call(tool: str, args: dict):
+        # a call that times out or gets a JSON-RPC error is a failed attempt, never a ready server
+        return c.call(tool, args, timeout=max(1.0, min(600.0, deadline - time.time())))
+
     try:
         c.initialize()
         c.list_tools()
-        while time.time() - t0 < w.get("timeout", 900):
-            r = c.call(w["tool"], w.get("args", {}), timeout=600)
+        while time.time() < deadline:
+            r = call(w["tool"], w.get("args", {}))
             # a server may answer with a receipt "still working, call <tool> with {...}" and finish in the background
-            while not r.is_error and (nxt := _receipt_next(r)) and time.time() - t0 < w.get("timeout", 900):
-                r = c.call(nxt[0], {**nxt[1], **w.get("poll_args", {})}, timeout=600)
-            if not r.is_error:
+            while r.ok and (nxt := _receipt_next(r)) and time.time() < deadline:
+                r = call(nxt[0], {**nxt[1], **w.get("poll_args", {})})
+            if r.ok and not _receipt_next(r):
                 return time.time() - t0
+            if c.proc.poll() is not None:
+                raise RuntimeError(f"{s.id}: server exited during the warm-up (code {c.proc.returncode})")
             time.sleep(w.get("retry_s", 1))
         raise RuntimeError(f"{s.id}: warm-up call never succeeded")
     finally:

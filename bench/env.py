@@ -319,7 +319,7 @@ class Server:
                 time.sleep(10)
                 r = c.call("get_job_status", {"jobId": job.group(1)}, timeout=120)
         log(f"{self.id} {self.version}: reread {len(objects)} object(s) after the reset in {time.time() - t0:.0f} s"
-            + ("" if not r.is_error else f", error: {(r.text or '')[:200]}"))
+            + ("" if r.ok else f", error: {(r.text or r.protocol_error or 'no answer')[:200]}"))
 
     def stop_daemon(self) -> None:
         if self.daemon is not None:
