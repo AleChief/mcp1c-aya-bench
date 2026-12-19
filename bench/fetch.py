@@ -1,14 +1,17 @@
 """Download pinned server releases into bin_cache and verify them.
 
 A release is described in servers/<id>/server.yaml by `url` + `sha256` (the downloaded file) and `exe` (the program
-inside it). PyPI releases (`pypi: name==version`) go into their own virtual environment; PyPI serves its own hashes, so
-the check there is the installed version.
+inside it); an archive is unpacked into the release directory, and a mark written after the last file says it is
+complete. PyPI releases (`pypi: name==version`) go into their own virtual environment from `requirements`, a file next
+to the manifest that pins every package by version and sha256; the check there is the installed versions.
 """
 
 from __future__ import annotations
 
 import hashlib
+import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -36,6 +39,35 @@ def release_dir(server_id: str, version: str) -> Path:
     return Path(env.machine()["bin_cache"]) / f"{server_id}-v{version}"
 
 
+UNPACKED = ".unpacked"   # written after the last file of the archive: holds the archive's sha256
+
+
+def _unpacks(v: dict) -> bool:
+    return bool(v.get("exe")) and not v["url"].endswith(".exe")
+
+
+def pins(server_id: str, v: dict) -> dict[str, str]:
+    """Package -> version a PyPI release installs: every line of its requirements file, or the release itself."""
+    if v.get("requirements"):
+        text = (env.ROOT / "servers" / server_id / v["requirements"]).read_text(encoding="utf-8")
+        return dict(re.findall(r"^([A-Za-z0-9][A-Za-z0-9_.-]*)==(\S+)", text, re.M))
+    name, want = v["pypi"].split("==")
+    return {name: want}
+
+
+def _pins_wrong(server_id: str, v: dict, d: Path) -> list[str]:
+    py = d / ".venv" / "Scripts" / "python.exe"
+    if not py.exists():
+        return ["no virtual environment"]
+    want = pins(server_id, v)
+    code = ("import importlib.metadata as m, json, sys\nout = {}\nfor n in json.load(sys.stdin):\n"
+            "    try:\n        out[n] = m.version(n)\n    except m.PackageNotFoundError:\n        out[n] = None\n"
+            "print(json.dumps(out))")
+    r = subprocess.run([str(py), "-c", code], input=json.dumps(list(want)), capture_output=True, text=True)
+    got = json.loads(r.stdout or "{}")
+    return [f"{n} {got.get(n) or 'missing'} != {w}" for n, w in want.items() if got.get(n) != w]
+
+
 def verify(server_id: str, version: str) -> None:
     """Raise IntegrityError unless the cached release matches the manifest."""
     version = env.build_version(server_id, version)
@@ -48,6 +80,9 @@ def verify(server_id: str, version: str) -> None:
         got = sha256(f)
         if got != v["sha256"]:
             raise IntegrityError(f"{server_id} {version}: sha256 {got} != {v['sha256']}")
+        mark = d / UNPACKED
+        if _unpacks(v) and not (mark.exists() and mark.read_text(encoding="utf-8").strip() == v["sha256"]):
+            raise IntegrityError(f"{server_id} {version}: {f.name} not unpacked completely (python -m bench fetch)")
     elif v.get("git"):
         exe = d / v["exe"]
         if not exe.exists():
@@ -61,12 +96,9 @@ def verify(server_id: str, version: str) -> None:
         exe = d / v["exe"]
         if not exe.exists():
             raise IntegrityError(f"{server_id} {version}: not installed (python -m bench fetch)")
-        name, want = v["pypi"].split("==")
-        py = d / ".venv" / "Scripts" / "python.exe"
-        out = subprocess.run([str(py), "-c", f"import importlib.metadata as m; print(m.version('{name}'))"],
-                             capture_output=True, text=True).stdout.strip()
-        if out != want:
-            raise IntegrityError(f"{server_id} {version}: installed {out or 'nothing'}, manifest {want}")
+        wrong = _pins_wrong(server_id, v, d)
+        if wrong:
+            raise IntegrityError(f"{server_id} {version}: installed {', '.join(wrong[:5])} (python -m bench fetch)")
 
 
 def _extract(archive: Path, dest: Path) -> None:
@@ -92,9 +124,14 @@ def fetch(server_id: str, version: str) -> str:
                 tmp.unlink()
                 raise IntegrityError(f"{server_id} {version}: downloaded file does not match sha256")
             tmp.rename(f)
+        if sha256(f) != v["sha256"]:
+            raise IntegrityError(f"{server_id} {version}: {f.name} does not match sha256")
+        mark = d / UNPACKED
+        if _unpacks(v) and not (mark.exists() and mark.read_text(encoding="utf-8").strip() == v["sha256"]):
+            mark.unlink(missing_ok=True)
+            _extract(f, d)   # again in full after an interrupted unpacking
+            mark.write_text(v["sha256"], encoding="utf-8")
         verify(server_id, version)
-        if v.get("exe") and not (d / v["exe"]).exists() and f.suffix != ".exe":
-            _extract(f, d)
         return "ok"
     if v.get("git"):
         # an unreleased build of the default branch: exact commit, the project's own build command
@@ -110,9 +147,16 @@ def fetch(server_id: str, version: str) -> str:
         verify(server_id, version)
         return f"built {g['commit'][:8]}, sha256 {sha256(d / v['exe'])}"
     if v.get("pypi"):
-        if not (d / v["exe"]).exists():
-            subprocess.run([sys.executable, "-m", "venv", str(d / ".venv")], check=True)
-            subprocess.run([str(d / ".venv" / "Scripts" / "python.exe"), "-m", "pip", "install", "-q", v["pypi"]], check=True)
+        py = d / ".venv" / "Scripts" / "python.exe"
+        if not (d / v["exe"]).exists() or _pins_wrong(server_id, v, d):   # also an interrupted install
+            if not py.exists():
+                subprocess.run([sys.executable, "-m", "venv", str(d / ".venv")], check=True)
+            if v.get("requirements"):
+                req = env.ROOT / "servers" / server_id / v["requirements"]
+                subprocess.run([str(py), "-m", "pip", "install", "-q", "--require-hashes", "--no-deps", "-r", str(req)],
+                               check=True)
+            else:
+                subprocess.run([str(py), "-m", "pip", "install", "-q", v["pypi"]], check=True)
         verify(server_id, version)
         return "ok"
     return "nothing to fetch"
@@ -145,6 +189,9 @@ def fetch_agent(server_id: str, version: str) -> Path | None:
         if not p.exists():
             tmp = p.with_suffix(p.suffix + ".part")
             urllib.request.urlretrieve(f["url"], tmp)
+            if sha256(tmp) != f["sha256"]:   # checked before the name is taken: a bad download is not kept
+                tmp.unlink()
+                raise IntegrityError(f"{server_id} {version}: downloaded {p.name} does not match sha256")
             tmp.rename(p)
         if sha256(p) != f["sha256"]:
             raise IntegrityError(f"{server_id} {version}: {p.name} does not match sha256")
