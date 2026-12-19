@@ -118,6 +118,15 @@ class CheckTest(unittest.TestCase):
         text = self.answer([]) + "\nИсправляю:\n" + self.answer(self.TRUTH)
         self.assertTrue(check.score({"check": self.SPEC, "truth": self.TRUTH}, text)["passed"])
 
+    def test_json_after_a_query_block_with_braces(self):
+        text = ("Запрос:\n```bsl\nВЫБРАТЬ Т.Поле ИЗ Таблица КАК Т {ГДЕ Т.Поле}\n```\nОтвет:\n```json\n"
+                + json.dumps({"callers": [{"file": "f", "procedure": "p"}]}) + "\n```\n")
+        self.assertEqual(check.last_json(text), {"callers": [{"file": "f", "procedure": "p"}]})
+
+    def test_json_after_braces_in_prose(self):
+        text = "Ответ {см. ниже}:\n" + json.dumps({"callers": []}) + "\nГотово."
+        self.assertEqual(check.last_json(text), {"callers": []})
+
     def test_answer_without_json_is_not_parsed(self):
         sc = check.score({"check": self.SPEC, "truth": self.TRUTH}, "не нашёл")
         self.assertFalse(sc["passed"])
