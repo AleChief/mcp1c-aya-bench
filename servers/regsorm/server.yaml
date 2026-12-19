@@ -16,6 +16,10 @@ versions:
   # released after the article cut-off; only to answer #102-#105 with numbers, not in any suite
   "1.20.3":  {date: 2026-12-17, url: "https://github.com/Regsorm/code-index-mcp/releases/download/v1.20.3/bsl-indexer-windows-x64.zip",
               sha256: b8411f43721b53b69580e6d0a45607c6e30a4bcb7db6a0d801780b92dbcb4e62, exe: bsl-indexer.exe}
+  "1.20.5":  {date: 2026-12-18, url: "https://github.com/Regsorm/code-index-mcp/releases/download/v1.20.5/bsl-indexer-windows-x64.zip",
+              sha256: d2658d26b13b2200a482d00ef8dd8aa7985313aff1a060cacef2b21cd43d1f97, exe: bsl-indexer.exe}
+  "1.20.4":  {date: 2026-12-18, url: "https://github.com/Regsorm/code-index-mcp/releases/download/v1.20.4/bsl-indexer-windows-x64.zip",
+              sha256: 4e37b30735e27f0fa9fefe65451678ab7d399432d1372d5f111bf523cdfa2034, exe: bsl-indexer.exe}
   "1.20.0":  {date: 2026-12-16, url: "https://github.com/Regsorm/code-index-mcp/releases/download/v1.20.0/bsl-indexer-windows-x64.zip",
               sha256: b85c6511b426a265449dcc11b06a361b6d49fe0d1a68f2142e90f3228a90023c, exe: bsl-indexer.exe}
   # as the README recommends for Claude Code: the optional code-index-guard hook from the same release (PreToolUse:

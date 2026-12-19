@@ -16,20 +16,31 @@ MD_KINDS = {
 }
 
 
+# a fenced block with any label (```json, ```bsl, ```), fences at the start of a line
+FENCE = re.compile(r"^[ \t]*```([^\n`]*)\n(.*?)^[ \t]*```", re.S | re.M)
+
+
 def last_json(answer: str) -> dict | None:
-    """The last ```json fenced block, or else the last {...} that parses."""
-    blocks = re.findall(r"```(?:json)?\s*\n(.*?)```", answer, re.S)
-    for b in reversed(blocks):
+    """The last fenced block that is a JSON object, or else the last {...} in the text that parses as a whole."""
+    for m in reversed(list(FENCE.finditer(answer))):
         try:
-            return json.loads(b)
+            obj = json.loads(m.group(2))
         except ValueError:
             continue
-    for m in reversed(list(re.finditer(r"\{.*\}", answer, re.S))):
+        if isinstance(obj, dict):
+            return obj
+    # braces in prose or in a query ("{see below}", "{WHERE T.Field}") must not swallow the JSON after them
+    dec, last = json.JSONDecoder(), None
+    i = answer.find("{")
+    while i != -1:
         try:
-            return json.loads(m.group(0))
+            obj, end = dec.raw_decode(answer, i)
         except ValueError:
+            i = answer.find("{", i + 1)
             continue
-    return None
+        last = obj
+        i = answer.find("{", end)
+    return last
 
 
 def norm_md_ref(s: str) -> str:

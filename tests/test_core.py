@@ -118,6 +118,15 @@ class CheckTest(unittest.TestCase):
         text = self.answer([]) + "\nИсправляю:\n" + self.answer(self.TRUTH)
         self.assertTrue(check.score({"check": self.SPEC, "truth": self.TRUTH}, text)["passed"])
 
+    def test_json_after_a_query_block_with_braces(self):
+        text = ("Запрос:\n```bsl\nВЫБРАТЬ Т.Поле ИЗ Таблица КАК Т {ГДЕ Т.Поле}\n```\nОтвет:\n```json\n"
+                + json.dumps({"callers": [{"file": "f", "procedure": "p"}]}) + "\n```\n")
+        self.assertEqual(check.last_json(text), {"callers": [{"file": "f", "procedure": "p"}]})
+
+    def test_json_after_braces_in_prose(self):
+        text = "Ответ {см. ниже}:\n" + json.dumps({"callers": []}) + "\nГотово."
+        self.assertEqual(check.last_json(text), {"callers": []})
+
     def test_answer_without_json_is_not_parsed(self):
         sc = check.score({"check": self.SPEC, "truth": self.TRUTH}, "не нашёл")
         self.assertFalse(sc["passed"])
@@ -168,6 +177,19 @@ class ManifestTest(unittest.TestCase):
                         self.assertRegex(v.get("sha256", ""), r"^[0-9a-f]{64}$")
                     if v.get("git"):
                         self.assertRegex(v["git"].get("commit", ""), r"^[0-9a-f]{40}$")
+
+    def test_go_builds_from_source_are_pinned_reproducibly(self):
+        # the sha256 of a Go build holds on another machine only without local paths and VCS stamps, on one toolchain
+        for path in sorted((ROOT / "servers").glob("*/server.yaml")):
+            for ver, v in env.load_yaml(path)["versions"].items():
+                g = v.get("git") or {}
+                if g.get("build", [])[:2] != ["go", "build"]:
+                    continue
+                with self.subTest(server=path.parent.name, version=ver):
+                    self.assertRegex(v.get("sha256", ""), r"^[0-9a-f]{64}$")
+                    self.assertIn("-trimpath", g["build"])
+                    self.assertIn("-buildvcs=false", g["build"])
+                    self.assertRegex((g.get("env") or {}).get("GOTOOLCHAIN", ""), r"^go\d+\.\d+\.\d+$")
 
     def test_tasks_have_prompt_truth_check_budget(self):
         for path in sorted((ROOT / "tasks").glob("*/*/task.yaml")):
@@ -413,6 +435,50 @@ class SearchGuardTest(unittest.TestCase):
         self.assertIsNone(self.decide("Grep", pattern="x", path=str(ROOT / "docs")))
 
 
+FAKE_SERVER = r"""
+import json, sys
+calls = 0
+for line in sys.stdin:
+    m = json.loads(line)
+    if "id" not in m:
+        continue
+    if m["method"] == "initialize":
+        res = {"result": {"protocolVersion": "2025-06-18", "capabilities": {}, "serverInfo": {"name": "fake"}}}
+    elif m["method"] == "tools/list":
+        res = {"result": {"tools": []}}
+    else:
+        calls += 1
+        if calls <= SILENT:
+            continue
+        res = ({"error": {"code": -32602, "message": "Unknown tool"}} if calls <= FAIL else
+               {"result": {"content": [{"type": "text", "text": "ready"}]}})
+    sys.stdout.write(json.dumps({"jsonrpc": "2.0", "id": m["id"], **res}) + "\n")
+    sys.stdout.flush()
+"""
+
+
+class WarmupTest(unittest.TestCase):
+    """The warm-up repeats its call until the server really answers: a JSON-RPC error or no answer is not "ready"."""
+
+    @staticmethod
+    def server(fail=0, silent=0, timeout=5.0):
+        from types import SimpleNamespace
+        code = FAKE_SERVER.replace("SILENT", str(silent)).replace("FAIL", str(fail))
+        return SimpleNamespace(id="fake", warmup_spec=lambda: {"tool": "search", "timeout": timeout, "retry_s": 0.05},
+                               client_entry=lambda: {"command": [sys.executable, "-c", code], "cwd": None, "env": {}})
+
+    def test_json_rpc_error_is_not_a_ready_server(self):
+        with self.assertRaisesRegex(RuntimeError, "never succeeded"):
+            run._warmup(self.server(fail=10**9, timeout=1.0))
+
+    def test_no_answer_is_not_a_ready_server(self):
+        with self.assertRaisesRegex(RuntimeError, "never succeeded"):
+            run._warmup(self.server(silent=10**9, timeout=1.5))
+
+    def test_ready_after_errors(self):
+        self.assertLess(run._warmup(self.server(fail=3)), 5)
+
+
 class InstructionsShimTest(unittest.TestCase):
     def test_route_is_added_to_the_initialize_answer(self):
         import subprocess
@@ -480,6 +546,161 @@ class InterleaveTest(unittest.TestCase):
         n = sum(1 for i, _ in order if i == first)
         self.assertTrue(all(i == first for i, _ in order[:n]))   # one round finishes before the next starts
         self.assertEqual(started[3:], ["stop A", "stop B", "stop C"])
+
+
+class WorkspaceResetTest(unittest.TestCase):
+    """An agent's edit never outlives its session: not after a failed check, not after an interrupted series."""
+
+    def test_slot_resets_its_workspace_before_the_first_session(self):
+        from unittest import mock
+        with mock.patch.object(run, "prepare", return_value=({}, [], Path("ws"))), \
+                mock.patch.object(run, "agent_setup", return_value={}), \
+                mock.patch.object(env, "manifest", return_value={}), \
+                mock.patch.object(env, "config_paths", return_value={"xml": "dump"}), \
+                mock.patch.object(env, "reset", return_value=[]) as reset:
+            run._Slot({"toolset": "baseline", "version": None}, "cfg", "55", lambda m: None, Path("results"))
+        reset.assert_called_once()
+
+    def test_write_session_is_reset_when_the_check_fails(self):
+        import tempfile
+        from types import SimpleNamespace
+        from unittest import mock
+        slot = SimpleNamespace(ts={"toolset": "baseline", "version": None}, tset={"builtins": {"read": [], "write": []}},
+                               ws=Path("ws"), code=Path("ws"), servers={}, setup={}, live=[], down=0, name="baseline",
+                               secrets={}, reset=mock.Mock())
+        inst = {"prompt": "p", "budget": {"minutes": 1}, "access": "write", "instance": "i", "task": "t"}
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.object(run.agent, "run_session", return_value={"wall_s": 1}), \
+                mock.patch.object(run.check, "score", side_effect=ValueError("check failed")):
+            with self.assertRaises(ValueError):
+                run._session(slot, inst, 1, Path(tmp), "m", {"model": "m"}, "55", None, lambda m: None)
+        slot.reset.assert_called_once()
+
+
+class WorkspaceCopyTest(unittest.TestCase):
+    """The workspace is the copy every session and its reference use: a partial copy must not become one."""
+
+    def run_workspace(self, robocopy_rc, rmtree=None):
+        import shutil
+        import subprocess
+        import tempfile
+        from unittest import mock
+        real_run = subprocess.run
+
+        def fake_run(cmd, *a, **kw):
+            if cmd[0] == "robocopy":
+                Path(cmd[2], "Configuration.xml").write_text("<x/>", encoding="utf-8")
+                return subprocess.CompletedProcess(cmd, robocopy_rc, b"", b"")
+            return real_run(cmd, *a, **kw)
+
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp, True)
+        ws = Path(tmp, "cfg", "slot")
+        (ws / ".git").mkdir(parents=True)    # an earlier attempt that died before the first commit
+        with mock.patch.object(env, "machine", return_value={"workspaces": tmp}), \
+                mock.patch.object(env, "config_paths", return_value={"xml": str(Path(tmp, "dump"))}), \
+                mock.patch.object(env.subprocess, "run", side_effect=fake_run), \
+                mock.patch.object(env.shutil, "rmtree", side_effect=rmtree or shutil.rmtree):
+            try:
+                return env.workspace("cfg", "slot"), ws
+            except RuntimeError as e:
+                return e, ws
+
+    def test_failed_copy_leaves_no_workspace(self):
+        got, ws = self.run_workspace(robocopy_rc=8)
+        self.assertIsInstance(got, RuntimeError)
+        self.assertFalse(ws.exists())
+
+    def test_half_made_workspace_is_redone_on_python_3_11(self):
+        import shutil
+        import warnings
+        from unittest import mock
+
+        real_rmtree = shutil.rmtree
+
+        def rmtree_311(path, ignore_errors=False, onerror=None):   # 3.11 knows no onexc
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore", DeprecationWarning)
+                real_rmtree(path, ignore_errors, onerror)
+
+        with mock.patch.object(env.sys, "version_info", (3, 11, 9)):
+            got, ws = self.run_workspace(robocopy_rc=1, rmtree=rmtree_311)
+        self.assertEqual(got, ws)
+        self.assertTrue((ws / "Configuration.xml").exists())
+
+
+class SecretsTest(unittest.TestCase):
+    """A server's key reaches the processes of its own slot and nothing else."""
+
+    def test_secrets_stay_out_of_the_process_environment(self):
+        import os
+        from unittest import mock
+        s = object.__new__(env.Server)
+        s.v = {"env_from": {"BENCH_TEST_KEY": "SOURCE_OF_THE_KEY"}}
+        s.m, s.secrets = {"mcp": {"command": ["srv"]}}, {}
+        s.fmt = lambda x: x
+        with mock.patch.object(env, "secret", return_value="value"):
+            self.assertEqual(s.load_secrets(), ["BENCH_TEST_KEY"])
+        self.assertNotIn("BENCH_TEST_KEY", os.environ)
+        self.assertEqual(s.client_entry()["env"]["BENCH_TEST_KEY"], "value")
+        self.assertNotIn("BENCH_TEST_KEY", s.mcp_entry()["env"])     # mcp.json is saved with the results
+
+    def test_only_the_slot_agent_gets_the_slot_secrets(self):
+        import tempfile
+        from types import SimpleNamespace
+        from unittest import mock
+        slot = SimpleNamespace(ts={"toolset": "rlm", "version": "1.53.0+llm"}, tset={"builtins": {"read": [], "write": []}},
+                               ws=Path("ws"), code=Path("ws"), servers={}, setup={}, live=[], down=0, name="rlm",
+                               secrets={"BENCH_TEST_KEY": "value"}, reset=mock.Mock())
+        inst = {"prompt": "p", "budget": {"minutes": 1}, "instance": "i", "task": "t", "block": "b", "hard_class": "h"}
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.object(run.agent, "run_session", return_value={"wall_s": 1, "tool_calls": 0,
+                                                                          "output_tokens": 0}) as session, \
+                mock.patch.object(run.check, "score", return_value={"passed": True}):
+            run._session(slot, inst, 1, Path(tmp), "m", {"model": "m"}, "55", None, lambda m: None)
+        self.assertEqual(session.call_args.kwargs["extra_env"], {"BENCH_TEST_KEY": "value"})
+
+
+CLIENT_TREE = r"""
+import json, os, subprocess, sys, time
+child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
+open(sys.argv[1], "w").write(str(child.pid))
+sys.stdin.read()
+print(json.dumps({"type": "system", "subtype": "init", "key": os.environ.get("BENCH_TEST_KEY")}), flush=True)
+time.sleep(30)
+"""
+
+
+class SessionTimeoutTest(unittest.TestCase):
+    def test_budget_ends_the_client_and_what_it_started(self):
+        import os
+        import signal
+        import tempfile
+        import time
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as tmp:
+            pid_file = Path(tmp, "child.pid")
+            cmd = [sys.executable, "-c", CLIENT_TREE, str(pid_file)]
+            t0 = time.time()
+            with mock.patch.object(agent, "claude_command", return_value=cmd):
+                meta = agent.run_session("prompt", "m", {}, [], Path(tmp), Path(tmp, "out"), timeout_s=3,
+                                         extra_env={"BENCH_TEST_KEY": "value"})
+            took = time.time() - t0
+            child = int(pid_file.read_text())
+            transcript = Path(tmp, "out", "transcript.jsonl").read_text(encoding="utf-8")
+            if os.name == "nt":
+                time.sleep(1)
+                alive = env._alive(child)
+            else:
+                alive = False
+                try:
+                    os.kill(child, signal.SIGKILL)   # no process tree kill there: clean up after the test
+                except OSError:
+                    pass
+        self.assertTrue(meta["timed_out"])
+        self.assertLess(took, 20)
+        self.assertFalse(alive)
+        self.assertIn('"key": "value"', transcript)
 
 
 if __name__ == "__main__":

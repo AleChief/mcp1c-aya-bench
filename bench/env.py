@@ -8,6 +8,7 @@ import os
 import shutil
 import stat
 import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -106,6 +107,14 @@ def _force_remove(func, path, _exc) -> None:
     func(path)
 
 
+def _rmtree(path: Path) -> None:
+    # onexc appeared in 3.12 and onerror is deprecated there; the bench runs on 3.11 too
+    if sys.version_info >= (3, 12):
+        shutil.rmtree(path, onexc=_force_remove)
+    else:
+        shutil.rmtree(path, onerror=_force_remove)
+
+
 def workspace(config_id: str, slot: str, source: str = "xml", ignore: list[str] = (), subdir: str = "",
               files: dict[str, str] | None = None) -> Path:
     """A private copy of the configuration sources for one server version (slot), kept as a git repo
@@ -115,11 +124,14 @@ def workspace(config_id: str, slot: str, source: str = "xml", ignore: list[str] 
     if (ws / ".git").exists():
         if _git(ws, "rev-parse", "-q", "--verify", "HEAD", check=False).strip():
             return ws
-        shutil.rmtree(ws / ".git", onexc=_force_remove)  # an earlier attempt died before the first commit: redo it
+        _rmtree(ws / ".git")  # an earlier attempt died before the first commit: redo it
     src = Path(config_paths(config_id)[source])
     ws.mkdir(parents=True, exist_ok=True)
-    subprocess.run(["robocopy", str(src), str(ws / subdir), "/MIR", "/XD", ".git", ".code-index", ".claude",
-                    "/XF", "CLAUDE.md", "/NFL", "/NDL", "/NJH", "/NJS", "/NP", "/MT:4"], capture_output=True)
+    rc = subprocess.run(["robocopy", str(src), str(ws / subdir), "/MIR", "/XD", ".git", ".code-index", ".claude",
+                         "/XF", "CLAUDE.md", "/NFL", "/NDL", "/NJH", "/NJS", "/NP", "/MT:4"], capture_output=True).returncode
+    if rc >= 8:   # robocopy: below 8 everything was copied; 8 and up some files or directories were not
+        _rmtree(ws)
+        raise RuntimeError(f"robocopy {src} -> {ws} failed with code {rc}; the incomplete copy was removed")
     (ws / ".gitignore").write_text("\n".join(list(ignore) + [".bench/"]) + "\n", encoding="utf-8")
     for rel, text in (files or {}).items():
         (ws / rel).write_text(text, encoding="utf-8")
@@ -233,6 +245,7 @@ class Server:
         # files a server's README asks to add to the agent (plugin, rules, hook), per version name
         self.agent_dir = Path(mach["bin_cache"]) / f"{server_id}-v{version}-agent"
         self.daemon: subprocess.Popen | None = None
+        self.secrets: dict[str, str] = {}   # load_secrets(): for this server's processes only
 
     def ws_module(self, xml_rel: str) -> Path:
         """A module named by its XML-dump path, as it lies in this server's workspace."""
@@ -252,7 +265,7 @@ class Server:
             return None
         env = {**(self.m.get("env") or {}), **(self.v.get("env") or {}), **(self.m.get("daemon", {}).get("env") or {})}
         return run_placed([self.fmt(x) for x in self.m["index"]], mask, self.home / "index.log",
-                          env={k: self.fmt(v) for k, v in env.items()})
+                          env={**{k: self.fmt(v) for k, v in env.items()}, **self.secrets})
 
     def start_daemon(self, mask: str, timeout_s: int = 1800) -> None:
         d = self.v.get("daemon", self.m.get("daemon"))   # a version may bring its own (a stand keeper process)
@@ -269,7 +282,8 @@ class Server:
         if log.exists():
             log.unlink()
         self.daemon = subprocess.Popen([self.fmt(x) for x in d["command"]], cwd=self.home,
-                                       env={**os.environ, **{k: self.fmt(v) for k, v in (d.get("env") or {}).items()}},
+                                       env={**os.environ, **{k: self.fmt(v) for k, v in (d.get("env") or {}).items()},
+                                            **self.secrets},
                                        stdout=open(self.home / "daemon.out", "ab"), stderr=subprocess.STDOUT,
                                        creationflags=BELOW_NORMAL)
         set_affinity(self.daemon.pid, mask)
@@ -319,7 +333,7 @@ class Server:
                 time.sleep(10)
                 r = c.call("get_job_status", {"jobId": job.group(1)}, timeout=120)
         log(f"{self.id} {self.version}: reread {len(objects)} object(s) after the reset in {time.time() - t0:.0f} s"
-            + ("" if not r.is_error else f", error: {(r.text or '')[:200]}"))
+            + ("" if r.ok else f", error: {(r.text or r.protocol_error or 'no answer')[:200]}"))
 
     def stop_daemon(self) -> None:
         if self.daemon is not None:
@@ -349,14 +363,18 @@ class Server:
                 "env": {k: self.fmt(v) for k, v in {**(self.m.get("env") or {}), **(self.v.get("env") or {}),
                                                      **(m.get("env") or {})}.items()}}
 
-    def export_secrets(self) -> list[str]:
-        """Put secrets the server needs into this process's environment: the agent client passes its own environment
-        to stdio servers, so the value never lands in mcp.json or in the results."""
-        names = []
-        for k, src in (self.v.get("env_from") or {}).items():
-            os.environ[k] = secret(src)
-            names.append(k)
-        return names
+    def load_secrets(self) -> list[str]:
+        """Secrets the server needs (``env_from``), kept on this object and added only to the environment of this
+        server's own processes and of the agent client of its slot, which passes its environment to stdio servers.
+        Never put into os.environ (every later slot and every other author's server would inherit them), mcp.json or
+        the results."""
+        self.secrets = {k: secret(src) for k, src in (self.v.get("env_from") or {}).items()}
+        return sorted(self.secrets)
+
+    def client_entry(self) -> dict:
+        """mcp_entry() with the secrets, for a client the bench itself starts (warm-up, probes); not for mcp.json."""
+        e = self.mcp_entry()
+        return {**e, "env": {**e["env"], **self.secrets}} if "command" in e else e
 
     def warmup_spec(self) -> dict | None:
         return self.v.get("warmup", self.m.get("warmup"))
