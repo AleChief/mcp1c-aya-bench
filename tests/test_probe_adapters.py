@@ -156,3 +156,14 @@ class RecountTest(unittest.TestCase):
                 negprobe.load_reference(Path(tmp, "probe", "recount.json"))
         self.assertEqual(json.loads(json.dumps(rows)), [{"module": "Sales", "method": "Total", "namesakes": 2, "forms": {"variable": 3},
                                  "truth": [["Documents/Invoice/Ext/ObjectModule.bsl", f"P{i}"] for i in range(3)]}])
+
+
+class RegprobeFrozenTest(unittest.TestCase):
+    def test_a_missing_frozen_set_stops_the_probe(self):
+        import tempfile
+        import regprobe
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "frozen" / "erp-we-v1").mkdir(parents=True)
+            self.assertEqual(regprobe.frozen_dirs(Path(tmp), ["erp-we-v1"]), [Path(tmp) / "frozen" / "erp-we-v1"])
+            with self.assertRaisesRegex(SystemExit, "erp-we-impact-v1"):
+                regprobe.frozen_dirs(Path(tmp), ["erp-we-v1", "erp-we-impact-v1"])
