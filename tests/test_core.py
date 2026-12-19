@@ -465,7 +465,7 @@ class WarmupTest(unittest.TestCase):
         from types import SimpleNamespace
         code = FAKE_SERVER.replace("SILENT", str(silent)).replace("FAIL", str(fail))
         return SimpleNamespace(id="fake", warmup_spec=lambda: {"tool": "search", "timeout": timeout, "retry_s": 0.05},
-                               mcp_entry=lambda: {"command": [sys.executable, "-c", code], "cwd": None, "env": {}})
+                               client_entry=lambda: {"command": [sys.executable, "-c", code], "cwd": None, "env": {}})
 
     def test_json_rpc_error_is_not_a_ready_server(self):
         with self.assertRaisesRegex(RuntimeError, "never succeeded"):
@@ -567,7 +567,7 @@ class WorkspaceResetTest(unittest.TestCase):
         from unittest import mock
         slot = SimpleNamespace(ts={"toolset": "baseline", "version": None}, tset={"builtins": {"read": [], "write": []}},
                                ws=Path("ws"), code=Path("ws"), servers={}, setup={}, live=[], down=0, name="baseline",
-                               reset=mock.Mock())
+                               secrets={}, reset=mock.Mock())
         inst = {"prompt": "p", "budget": {"minutes": 1}, "access": "write", "instance": "i", "task": "t"}
         with tempfile.TemporaryDirectory() as tmp, \
                 mock.patch.object(run.agent, "run_session", return_value={"wall_s": 1}), \
@@ -627,6 +627,38 @@ class WorkspaceCopyTest(unittest.TestCase):
             got, ws = self.run_workspace(robocopy_rc=1, rmtree=rmtree_311)
         self.assertEqual(got, ws)
         self.assertTrue((ws / "Configuration.xml").exists())
+
+
+class SecretsTest(unittest.TestCase):
+    """A server's key reaches the processes of its own slot and nothing else."""
+
+    def test_secrets_stay_out_of_the_process_environment(self):
+        import os
+        from unittest import mock
+        s = object.__new__(env.Server)
+        s.v = {"env_from": {"BENCH_TEST_KEY": "SOURCE_OF_THE_KEY"}}
+        s.m, s.secrets = {"mcp": {"command": ["srv"]}}, {}
+        s.fmt = lambda x: x
+        with mock.patch.object(env, "secret", return_value="value"):
+            self.assertEqual(s.load_secrets(), ["BENCH_TEST_KEY"])
+        self.assertNotIn("BENCH_TEST_KEY", os.environ)
+        self.assertEqual(s.client_entry()["env"]["BENCH_TEST_KEY"], "value")
+        self.assertNotIn("BENCH_TEST_KEY", s.mcp_entry()["env"])     # mcp.json is saved with the results
+
+    def test_only_the_slot_agent_gets_the_slot_secrets(self):
+        import tempfile
+        from types import SimpleNamespace
+        from unittest import mock
+        slot = SimpleNamespace(ts={"toolset": "rlm", "version": "1.53.0+llm"}, tset={"builtins": {"read": [], "write": []}},
+                               ws=Path("ws"), code=Path("ws"), servers={}, setup={}, live=[], down=0, name="rlm",
+                               secrets={"BENCH_TEST_KEY": "value"}, reset=mock.Mock())
+        inst = {"prompt": "p", "budget": {"minutes": 1}, "instance": "i", "task": "t", "block": "b", "hard_class": "h"}
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.object(run.agent, "run_session", return_value={"wall_s": 1, "tool_calls": 0,
+                                                                          "output_tokens": 0}) as session, \
+                mock.patch.object(run.check, "score", return_value={"passed": True}):
+            run._session(slot, inst, 1, Path(tmp), "m", {"model": "m"}, "55", None, lambda m: None)
+        self.assertEqual(session.call_args.kwargs["extra_env"], {"BENCH_TEST_KEY": "value"})
 
 
 if __name__ == "__main__":

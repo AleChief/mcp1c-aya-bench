@@ -854,6 +854,7 @@ def probe(server_id: str, version: str, config_id: str, instances: list[dict], m
     ask_id = ask_as or ask_id
     label = f"{version} [{ask_as}]" if ask_as else version
     done = s.home / "index.done"
+    s.load_secrets()
     from .run import prepare_workspace
     prepare_workspace(s, log)
     if not done.exists():   # a server the agent series never prepared on this workspace: build as the runner does
@@ -862,7 +863,6 @@ def probe(server_id: str, version: str, config_id: str, instances: list[dict], m
         verify(server_id, version)
         if s.v.get("agent"):
             fetch_agent(server_id, version)
-        s.export_secrets()
         ensure_index(s, mask, log)
     cost = cost if cost is not None else {}
     cost.update({"server": server_id, "version": version, "mask": mask,
@@ -870,7 +870,7 @@ def probe(server_id: str, version: str, config_id: str, instances: list[dict], m
     t0 = time.perf_counter()
     s.start_daemon(mask)
     cost["daemon_s"] = round(time.perf_counter() - t0, 1)
-    e = s.mcp_entry()
+    e = s.client_entry()
     rows = []
     try:
         t0 = time.perf_counter()

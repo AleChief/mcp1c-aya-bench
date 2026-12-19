@@ -65,7 +65,7 @@ def _warmup(s) -> float:
     import time
     from .mcp_client import StdioClient
     import re
-    w, e = s.warmup_spec(), s.mcp_entry()
+    w, e = s.warmup_spec(), s.client_entry()
     c = StdioClient(e["command"], cwd=e["cwd"], env=e["env"])
     t0 = time.time()
     deadline = t0 + w.get("timeout", 900)
@@ -155,7 +155,7 @@ def prepare(ts: dict, config_id: str, mask: str, log, results: Path | None = Non
         if s.v.get("agent"):
             from .fetch import fetch_agent
             fetch_agent(sid, ts["version"])  # a plugin may also start the server: needed before the warm-up
-        s.export_secrets()
+        s.load_secrets()
         prepare_workspace(s, log)
         fixed = env.restore_mtimes(s.src, Path(env.config_paths(config_id)[s.m.get("source", "xml")]))
         if fixed:
@@ -311,6 +311,8 @@ class _Slot:
         self.src = Path(env.config_paths(config_id)[self.live[0].m.get("source", "xml") if self.live else "xml"])
         self.code = self.live[0].src if self.live else self.ws   # the sources root inside the workspace
         self.down = 0  # sessions in a row left unscored because the server was not connected
+        # secrets of this slot's servers: given to this slot's agent client only, dropped when the slot stops
+        self.secrets = {k: v for s in self.live for k, v in s.secrets.items()}
         self.reset()   # an interrupted series may have left an agent's edit in the workspace
 
     def reset(self) -> None:
@@ -322,6 +324,8 @@ class _Slot:
         for s in self.live:
             s.stop_daemon()
             s.stop_spawned()
+            s.secrets.clear()
+        self.secrets.clear()
 
 
 def _open_ib(config_id: str):
@@ -370,7 +374,7 @@ def _session(slot: _Slot, inst: dict, rep: int, out: Path, model_id: str, model:
         t_from = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime())
         meta = agent.run_session(inst["prompt"], model["model"], slot.servers, builtins, ws, out,
                                  int(inst["budget"]["minutes"] * 60), tset.get("slash_commands", False),
-                                 slot.setup)
+                                 slot.setup, extra_env=slot.secrets)
         err = _stand_error(meta)
         if not err:
             break

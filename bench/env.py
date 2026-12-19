@@ -245,6 +245,7 @@ class Server:
         # files a server's README asks to add to the agent (plugin, rules, hook), per version name
         self.agent_dir = Path(mach["bin_cache"]) / f"{server_id}-v{version}-agent"
         self.daemon: subprocess.Popen | None = None
+        self.secrets: dict[str, str] = {}   # load_secrets(): for this server's processes only
 
     def ws_module(self, xml_rel: str) -> Path:
         """A module named by its XML-dump path, as it lies in this server's workspace."""
@@ -264,7 +265,7 @@ class Server:
             return None
         env = {**(self.m.get("env") or {}), **(self.v.get("env") or {}), **(self.m.get("daemon", {}).get("env") or {})}
         return run_placed([self.fmt(x) for x in self.m["index"]], mask, self.home / "index.log",
-                          env={k: self.fmt(v) for k, v in env.items()})
+                          env={**{k: self.fmt(v) for k, v in env.items()}, **self.secrets})
 
     def start_daemon(self, mask: str, timeout_s: int = 1800) -> None:
         d = self.v.get("daemon", self.m.get("daemon"))   # a version may bring its own (a stand keeper process)
@@ -281,7 +282,8 @@ class Server:
         if log.exists():
             log.unlink()
         self.daemon = subprocess.Popen([self.fmt(x) for x in d["command"]], cwd=self.home,
-                                       env={**os.environ, **{k: self.fmt(v) for k, v in (d.get("env") or {}).items()}},
+                                       env={**os.environ, **{k: self.fmt(v) for k, v in (d.get("env") or {}).items()},
+                                            **self.secrets},
                                        stdout=open(self.home / "daemon.out", "ab"), stderr=subprocess.STDOUT,
                                        creationflags=BELOW_NORMAL)
         set_affinity(self.daemon.pid, mask)
@@ -361,14 +363,18 @@ class Server:
                 "env": {k: self.fmt(v) for k, v in {**(self.m.get("env") or {}), **(self.v.get("env") or {}),
                                                      **(m.get("env") or {})}.items()}}
 
-    def export_secrets(self) -> list[str]:
-        """Put secrets the server needs into this process's environment: the agent client passes its own environment
-        to stdio servers, so the value never lands in mcp.json or in the results."""
-        names = []
-        for k, src in (self.v.get("env_from") or {}).items():
-            os.environ[k] = secret(src)
-            names.append(k)
-        return names
+    def load_secrets(self) -> list[str]:
+        """Secrets the server needs (``env_from``), kept on this object and added only to the environment of this
+        server's own processes and of the agent client of its slot, which passes its environment to stdio servers.
+        Never put into os.environ (every later slot and every other author's server would inherit them), mcp.json or
+        the results."""
+        self.secrets = {k: secret(src) for k, src in (self.v.get("env_from") or {}).items()}
+        return sorted(self.secrets)
+
+    def client_entry(self) -> dict:
+        """mcp_entry() with the secrets, for a client the bench itself starts (warm-up, probes); not for mcp.json."""
+        e = self.mcp_entry()
+        return {**e, "env": {**e["env"], **self.secrets}} if "command" in e else e
 
     def warmup_spec(self) -> dict | None:
         return self.v.get("warmup", self.m.get("warmup"))

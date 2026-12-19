@@ -155,14 +155,17 @@ def parse_transcript(lines: list[str]) -> dict:
 
 
 def run_session(prompt: str, model: str, servers: dict[str, dict], builtins: list[str], workdir: Path, out: Path,
-                timeout_s: int, slash_commands: bool = False, setup: dict | None = None) -> dict:
-    """Run one session in `workdir` (the agent's cwd, e.g. a fresh copy of the dump); save artefacts to `out`."""
+                timeout_s: int, slash_commands: bool = False, setup: dict | None = None,
+                extra_env: dict | None = None) -> dict:
+    """Run one session in `workdir` (the agent's cwd, e.g. a fresh copy of the dump); save artefacts to `out`.
+    ``extra_env``: secrets of this slot's servers, passed by the client to its stdio servers; never saved."""
     out.mkdir(parents=True, exist_ok=True)
     (out / "prompt.txt").write_text(prompt, encoding="utf-8")
     cmd = claude_command(model, mcp_config(servers, out / "mcp.json"), builtins, list(servers), slash_commands, setup)
     started, timed_out = time.time(), False
     try:
-        proc = subprocess.run(cmd, input=prompt.encode("utf-8"), capture_output=True, env=subscription_env(),
+        proc = subprocess.run(cmd, input=prompt.encode("utf-8"), capture_output=True,
+                              env={**subscription_env(), **(extra_env or {})},
                               cwd=workdir, timeout=timeout_s)
         stdout, stderr, rc = proc.stdout, proc.stderr, proc.returncode
     except subprocess.TimeoutExpired as exc:
