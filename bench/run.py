@@ -156,6 +156,9 @@ def prepare(ts: dict, config_id: str, mask: str, log, results: Path | None = Non
             from .fetch import fetch_agent
             fetch_agent(sid, ts["version"])  # a plugin may also start the server: needed before the warm-up
         s.load_secrets()
+        # an agent's edit left by an interrupted series goes before the workspace commits, the index and the daemon:
+        # the slot's own reset comes after the warm-up, and a server that fingerprints mtimes would rebuild then
+        env.reset(s.ws, s.m.get("ignore_in_ws", []), code=s.src)
         prepare_workspace(s, log)
         fixed = env.restore_mtimes(s.src, Path(env.config_paths(config_id)[s.m.get("source", "xml")]))
         if fixed:
@@ -245,6 +248,8 @@ def run_suite(suite_path: Path, only_toolset: str | None = None, dry_run: bool =
         instances = [i for i in instances if i["block"] in suite["blocks"]]
     if suite.get("skip_tasks"):   # a task the pilot showed to measure nothing (e.g. the agent never searches)
         instances = [i for i in instances if i["task"] not in suite["skip_tasks"]]
+    if suite.get("instances"):    # a hand-picked subset, e.g. the instances a pilot showed to separate the variants
+        instances = [i for i in instances if i["instance"] in suite["instances"]]
     results = Path(mach["results"]) / suite["id"]
     results.mkdir(parents=True, exist_ok=True)
     logf = results / "run.log"

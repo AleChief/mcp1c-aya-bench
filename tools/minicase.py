@@ -241,6 +241,7 @@ def main() -> int:
         MODULES.update(Beta=TRAPS, Delta=OWN_FILL)
         callers = {"OwnCall"} | {w.split("(")[0] for w in TRAPS.split("Procedure ") if w.startswith("Yes")}
     s = env.Server(a.server, a.version, a.config)
+    s.load_secrets()   # a variant with a key (rlm+llm) does not start without it
     tmp = Path(tempfile.mkdtemp(prefix="mini-", dir=env.machine()["work"]))
     big_ws, sub = s.ws, s.v.get("ws_subdir", "")
     s.ws, s.home = tmp / "ws", tmp / "home"
@@ -256,7 +257,7 @@ def main() -> int:
     try:
         s.index(a.mask)
         s.start_daemon(a.mask)
-        e = s.mcp_entry()
+        e = s.client_entry()
         with StdioClient(e["command"], cwd=e["cwd"], env=e["env"]) as c:
             c.initialize()
             names = {t["name"] for t in c.list_tools()}

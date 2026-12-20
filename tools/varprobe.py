@@ -64,11 +64,12 @@ def main():
     a = ap.parse_args()
     env.set_affinity(os.getpid(), "0x" + a.mask)
     s = env.Server(a.server, a.version, a.config)
+    s.load_secrets()   # a variant with a key (rlm+llm) does not start without it
     work = Path(env.machine()["work"]) if hasattr(env, "machine") else Path(a.out).resolve().parents[1]
     cs = cases(s.src, sp.load_frozen([work / "frozen" / f for f in a.frozen]), a.n, a.seed)
     ask_id = a.ask or a.server
     s.start_daemon(a.mask)
-    e = s.mcp_entry()
+    e = s.client_entry()
     rows = []
 
     def ask(c, available, kind, v):

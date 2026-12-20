@@ -136,8 +136,14 @@ def fetch(server_id: str, version: str) -> str:
     if v.get("git"):
         # an unreleased build of the default branch: exact commit, the project's own build command
         g, src = v["git"], d / "src"
+        # files are checked out as stored: under core.autocrlf=true (Git for Windows) the checkout gets CRLF, and the
+        # files a build embeds (feenlace: its 1C extension) then change the binary and its sha256
+        if (src / ".git").exists() and subprocess.run(["git", "-C", str(src), "config", "--local", "core.autocrlf"],
+                                                      capture_output=True, text=True).stdout.strip() != "false":
+            env._rmtree(src)   # checked out by an older bench with the user's line endings
         if not (src / ".git").exists():
             subprocess.run(["git", "init", "-q", str(src)], check=True)
+            subprocess.run(["git", "-C", str(src), "config", "core.autocrlf", "false"], check=True)
             subprocess.run(["git", "-C", str(src), "fetch", "-q", "--depth", "1", g["repo"], g["commit"]], check=True)
             subprocess.run(["git", "-C", str(src), "-c", "advice.detachedHead=false", "-c", "core.longpaths=true", "checkout", "-q", "FETCH_HEAD"], check=True)
         exe = d / v["exe"]

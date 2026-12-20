@@ -148,6 +148,7 @@ def main():
     a = ap.parse_args()
     env.set_affinity(os.getpid(), "0x" + a.mask)
     s = env.Server("rlm", a.version, a.config)
+    s.load_secrets()   # a variant with a key (rlm+llm) does not start without it
     root = Path(s.src)
     rnd = random.Random(a.seed)
     cache = Path(a.out).with_suffix(".cases.json")
@@ -163,7 +164,7 @@ def main():
             print(f"{name}: {len(got)} cases, {time.time() - t:.0f} s", flush=True)
         cache.write_text(json.dumps(cases, ensure_ascii=False, indent=1), encoding="utf-8")
     print(f"cases: {len(cases)}", flush=True)
-    e = s.mcp_entry()
+    e = s.client_entry()
     rows = []
     with StdioClient(e["command"], cwd=e["cwd"], env=e["env"]) as c:
         c.initialize()

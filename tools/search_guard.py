@@ -15,6 +15,12 @@ HINTS = {
     "feenlace": "search_code (mode exact - подстрока, regex - шаблон, smart - по смыслу; фильтр по виду метаданных и "
                 "модулю), get_object_structure (состав объекта), metadata_summary и get_metadata_tree (метаданные). "
                 "Найденный файл читай через Read.",
+    "rlm": "rlm_start, затем rlm_execute (поиск по индексу методов, вызывающие, код метода; помощники find_callers, "
+           "find_definition, read_procedure).",
+    "unica": "unica.search (role: symbol - определения и упоминания, text - текст) и unica.view (узел метаданных, "
+             "ветви Caller и Callee метода).",
+    "edt-mcp": "search_in_code (текст и шаблон по модулям), get_method_call_hierarchy (вызывающие и вызываемые), "
+               "get_metadata_details (состав объекта), get_event_subscriptions.",
 }
 SHELL_SEARCH = re.compile(r"(?i)(?:^|[\s|;&(`])(?:grep|egrep|fgrep|rg|ag|ack|findstr|find|select-string|sls|"
                           r"get-childitem|gci|dir|ls|tree)(?:\.exe)?(?=\s|$|[|;&)])")

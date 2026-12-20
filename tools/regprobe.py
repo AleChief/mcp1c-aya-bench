@@ -85,11 +85,12 @@ def main():
     a = ap.parse_args()
     env.set_affinity(os.getpid(), "0x" + a.mask)
     s = env.Server(a.server, a.version, a.config)
+    s.load_secrets()   # a variant with a key (rlm+llm) does not start without it
     metadata.set_language(env.manifest("configs", a.config).get("language", "ru"))
     cs = cases(Path(s.xml_src), sp.load_frozen(frozen_dirs(Path(env.machine()["work"]), a.frozen)), a.seed)
     ask_id = a.ask or a.server
     s.start_daemon(a.mask)
-    e = s.mcp_entry()
+    e = s.client_entry()
     rows = []
     try:
         with connect(e) as c:
