@@ -248,6 +248,8 @@ def run_suite(suite_path: Path, only_toolset: str | None = None, dry_run: bool =
         instances = [i for i in instances if i["block"] in suite["blocks"]]
     if suite.get("skip_tasks"):   # a task the pilot showed to measure nothing (e.g. the agent never searches)
         instances = [i for i in instances if i["task"] not in suite["skip_tasks"]]
+    if suite.get("instances"):    # a hand-picked subset, e.g. the instances a pilot showed to separate the variants
+        instances = [i for i in instances if i["instance"] in suite["instances"]]
     results = Path(mach["results"]) / suite["id"]
     results.mkdir(parents=True, exist_ok=True)
     logf = results / "run.log"

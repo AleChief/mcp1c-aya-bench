@@ -1,0 +1,17 @@
+id: bp-olymp-pilot
+config: bp-3.0.210.11
+frozen: bp-v1
+# the olympiad pilot (20.12): the latest MCP versions, each set up as its README says, the agent kept to the server
+# by a guard hook (code-index-mcp its own, the others the bench's); one run per instance, to pick the tasks where the
+# participants differ. The agent without MCP and with skills did not change: their bp-v1 results stand
+blocks: [find, query, find-2, query-2]
+skip_tasks: [find.posting-registers, query.add-field, query.add-filter]
+models: [sonnet]
+repeats: 1
+seed: 1
+toolsets:
+  - {toolset: regsorm, version: "1.21.0+readme"}
+  - {toolset: feenlace, version: "1.25.1+f2654b9+hook"}
+  - {toolset: unica, version: "0.18.0+readme+fix+src+owner+hook"}
+  - {toolset: rlm, version: "1.53.0+llm+readme+hook"}
+  - {toolset: edt-mcp, version: "2.32.1+readme+hook"}

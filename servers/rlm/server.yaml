@@ -3,6 +3,15 @@ name: Dach-Coin/rlm-tools-bsl
 source: xml
 capabilities: [read]
 versions:
+  # the olympiad (20.12): the README setup and the bench hook (dump search only through the server)
+  "1.53.0+llm+readme+hook": {date: 2026-11-26, label: "1.53.0 + llm_query + правила + хук стенда", same_build_as: "1.53.0",
+                 env: {RLM_LLM_BASE_URL: "http://localhost:20128/v1", RLM_LLM_MODEL: "openrouter/anthropic/claude-haiku-5.5-none"},
+                 env_from: {RLM_LLM_API_KEY: OMNIROUTE_API_KEY},
+                 sub_llm: {log: "~/.omniroute/storage.sqlite", model_like: "claude-haiku-5.5"},
+                 agent: {files: [{url: "https://raw.githubusercontent.com/Dach-Coin/rlm-tools-bsl/baf06e7c57dcd0257e415b4e698f3f33d4d7bcbb/docs/AGENT_INSTRUCTIONS.md",
+                                  sha256: 8404b909add6784499760588c2a0bb2e764e367819c815a7fe0fb5b7da6bd405}],
+                         rules: "{agent}\\AGENT_INSTRUCTIONS.md",
+                         hooks: {PreToolUse: [{matcher: "Grep|Glob|Bash|PowerShell", hooks: [{type: command, command: "python {bench_fwd}/tools/search_guard.py rlm", timeout: 10}]}]}}}
   # requirements: the release and its dependencies as installed for the measured series, each pinned by sha256
   "1.53.0": {date: 2026-11-26, pypi: "rlm-tools-bsl==1.53.0", requirements: requirements-1.53.0.txt,
              exe: .venv/Scripts/rlm-tools-bsl.exe, index_exe: .venv/Scripts/rlm-bsl-index.exe}

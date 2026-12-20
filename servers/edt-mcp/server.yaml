@@ -6,6 +6,16 @@ capabilities: [read, write]
 # vendor module; a developer working on the configuration has editing on, and XML-based servers edit files regardless
 ws_drop: ["src/Configuration/Configuration.distr"]
 versions:
+  # the olympiad (20.12): the latest release set up as its README says for a Russian configuration, and the bench hook
+  "2.32.1": {date: 2026-12-19, url: "https://github.com/DitriXNew/EDT-MCP/releases/download/v2.32.1/MCP-EDT.v2.32.1.zip",
+             sha256: 2b9124c7946cdbaa59cf594a4929d70ab8de7371c678a24f11b7b14707ec8f75}
+  "2.32.1+readme+hook": {same_build_as: "2.32.1", label: "2.32.1 + README + хук стенда",
+             agent: {files: [{git: "https://github.com/DitriXNew/EDT-MCP", commit: 6bbba9de0cf2e4a43bfa0f0475a5c51dd51c1d00, dest: repo}],
+                     ws_files: {"{agent}\\repo\\agent\\skills": ".claude/skills",
+                                "{agent}\\repo\\agent\\ROUTER.md": ".agents/edt-mcp/ROUTER.md",
+                                "{agent}\\repo\\rules": "rules"},
+                     skills: true, rules: "{bench}\\servers\\edt-mcp\\readme-claude-md.md",
+                     hooks: {PreToolUse: [{matcher: "Grep|Glob|Bash|PowerShell", hooks: [{type: command, command: "python {bench_fwd}/tools/search_guard.py edt-mcp", timeout: 10}]}]}}}
   # as the README recommends for a business project: the agent skills pack (agent/skills + ROUTER.md) and the rules pack
   # (rules/) copied into the project, and a root instruction file from rules/CLAUDE.md.example with the Russian rules
   # branch and the router reference (servers/edt-mcp/readme-claude-md.md); semantic search stays off, as by default
