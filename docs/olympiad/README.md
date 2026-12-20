@@ -56,6 +56,19 @@
 | mcp-1c | 60,5 (55-84) | 0, 0, 0 | 21,9 (22-23) | 0, 0, 0 | 46,6 (32-47) | 1, 1, 1 |
 | EDT-MCP | 48,6 (48-60) | 0, 0, 0 | 107,8 (98-124) | 8, 5, 8 | 69,1 (52-78) | 1, 1, 1 |
 
+## Участники
+
+Спасибо авторам за открытые проекты.
+
+| Участник | Проект | Автор |
+|---|---|---|
+| code-index-mcp | [Regsorm/code-index-mcp](https://github.com/Regsorm/code-index-mcp) | Сергей Костяков |
+| rlm-tools-bsl | [Dach-Coin/rlm-tools-bsl](https://github.com/Dach-Coin/rlm-tools-bsl) | Роман Старченко |
+| unica | [IngvarConsulting/unica](https://github.com/IngvarConsulting/unica) | Игорь Апресов |
+| mcp-1c | [feenlace/mcp-1c](https://github.com/feenlace/mcp-1c) | Вячеслав Манкевич |
+| EDT-MCP | [DitriXNew/EDT-MCP](https://github.com/DitriXNew/EDT-MCP) | Дмитрий Шерстобитов |
+| навыки | [Nikolay-Shirokov/cc-1c-skills](https://github.com/Nikolay-Shirokov/cc-1c-skills) | Николай Широков |
+
 ## На чём
 
 - Конфигурация 1С:Бухгалтерия предприятия 3.0.210.11, модель Sonnet 5.5, серия `bp-olymp` (`suites/bp-olymp.yaml`).
