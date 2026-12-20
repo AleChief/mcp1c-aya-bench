@@ -517,6 +517,11 @@ class LeakRulesTest(unittest.TestCase):
         hits = self.hits("автор: Частное Имя")
         self.assertEqual(hits, ["f:1: private-name #1"])
 
+    def test_embedded_picture_is_skipped_but_text_after_it_is_not(self):
+        pic = "<img src=\"data:image/png;base64,AAAA+g+/d/ufLL/7Imn4==\">"
+        self.assertFalse(self.hits(pic))
+        self.assertTrue(self.hits(pic + " " + self.DRIVE_PATH))
+
 
 class InterleaveTest(unittest.TestCase):
     def test_every_round_runs_on_every_slot_before_the_next_round(self):

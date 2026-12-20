@@ -27,6 +27,8 @@ RULES = [
     ("token", re.compile(r"\b(?:ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9_-]{20,}|KGAT_[A-Za-z0-9]{10,}|AKIA[0-9A-Z]{16})")),
 ]
 SKIP_SUFFIXES = {".png", ".jpg", ".gif", ".zip", ".gz", ".exe", ".dll"}
+# pictures embedded in HTML are binary like the skipped files; their base64 text matches the path rule by chance
+DATA_URI = re.compile(r"data:[\w/+.-]+;base64,[A-Za-z0-9+/=]+")
 
 
 def private_names() -> list[str]:
@@ -44,6 +46,7 @@ def scan_text(name: str, text: str, names: list[str]) -> list[str]:
     hits = []
     low_names = [(i, n.lower()) for i, n in enumerate(names, 1)]
     for no, line in enumerate(text.splitlines(), 1):
+        line = DATA_URI.sub("data:;base64,", line)
         for rule, rx in RULES:
             if rx.search(line):
                 hits.append(f"{name}:{no}: {rule}")
