@@ -647,7 +647,11 @@ const RANGEX=X1-70,LOOPX=XFIN+24;
 if(SKIN==='ski'){LANES.forEach(ln=>{const f=ln.feet,O=ln.ox,n=ln.truth||0;ln.tg=[];if(!n)return;
   const g=el('g',{},ground),w=Math.min(9,120/n);for(let i=0;i<n;i++){const cx=RANGEX-n*w/2+i*w+O-6,cy=f-GAP*0.18;ln.tg.push(el('circle',{cx,cy,r:w*0.36,class:'tgt'},g))}
   if(ln.li===0)el('text',{x:RANGEX+O-6,y:f-GAP*0.45,'text-anchor':'middle',class:'tgl'},g,'рубеж')});
- LANES.forEach(ln=>{if(!ln.miss)return;el('ellipse',{cx:LOOPX+ln.ox,cy:ln.feet,rx:26,ry:GAP*0.32,class:'ploop'},ground)})}
+ LANES.forEach(ln=>{if(!ln.miss)return;ln.loop=penLoop(ln);el('polyline',{points:ln.loop.map(q=>q[0].toFixed(1)+','+q[1].toFixed(1)).join(' '),class:'ploop'},ground)})}
+// penalty lap: back along the lane to the start and again to the finish, so the lap is a real distance and not a spin on the spot
+function penLoop(ln){const f=ln.feet,O=ln.ox,dy=GAP*0.3,a=X0+O,b=XFIN+O;return[[b,f],[b-dy,f-dy],[a+dy,f-dy],[a,f],[a+dy,f+dy],[b-dy,f+dy],[b,f]]}
+function onLoop(P,p){let L=0;const d=[];for(let i=1;i<P.length;i++){const l=Math.hypot(P[i][0]-P[i-1][0],P[i][1]-P[i-1][1]);d.push(l);L+=l}
+ let r=Math.max(0,Math.min(1,p))*L;for(let i=0;i<d.length;i++){if(r<=d[i]||i===d.length-1){const k=d[i]?Math.min(1,r/d[i]):0;return[P[i][0]+(P[i+1][0]-P[i][0])*k,P[i][1]+(P[i+1][1]-P[i][1])*k,P[i+1][0]<P[i][0]]}r-=d[i]}}
 function mkMedal(p,pl){const mc=' m'+Math.min(5,pl),G=el('g',{},p);
 
   if(pl<=4){el('path',{d:'M-11,-34 L-4,-12 L3,-12 L-3,-34Z',class:'ribbon r1'},G);el('path',{d:'M11,-34 L4,-12 L-3,-12 L3,-34Z',class:'ribbon r2'},G)}
@@ -782,9 +786,9 @@ function render(t){
   // hurdle jump: passing a finished hurdle
   let jump=0;ln.obs.forEach(s=>{if(t>=s.t1&&moving){const q=(x-(s.hx-ln.half-22))/(2*ln.half+44);if(q>0&&q<1)jump=Math.max(jump,Math.sin(Math.PI*q))}});
   let rx=x+O,ry=f,hop=0;
-  if(SKIN==='ski'&&S.done&&t<ln.fin&&ln.miss>0){const a=(t-ln.d.wall)*2.2;rx=LOOPX+O-26*Math.cos(a);ry=f+GAP*0.32*Math.sin(a)}
+  let back=false;if(SKIN==='ski'&&S.done&&t<ln.fin&&ln.miss>0&&ln.loop){const q=onLoop(ln.loop,(t-ln.d.wall)/ln.pen);rx=q[0];ry=q[1];back=q[2]}
   if(SKIN==='sack'&&moving&&!S.done){hop=Math.abs(Math.sin(RT*6+ln.li))*16}
-  ln.rob.setAttribute('transform',`translate(${rx.toFixed(1)},${(ry-hop).toFixed(1)})`);
+  ln.rob.setAttribute('transform',`translate(${rx.toFixed(1)},${(ry-hop).toFixed(1)})${back?' scale(-1,1)':''}`);
   const h=10+60*cn.ctx/CMAX;
   if(ln.R){
    let st='idle';const q=S.done?t-ln.fin:0;
@@ -819,7 +823,7 @@ function render(t){
     else if(s.k==='think'&&(s.after==='skill'||s.after==='menu'))kind='read';
     else if(!moving)kind='dots';}
    if(moving&&kind!=='read'&&kind!=='dots')kind=null;
-   ln.pent.style.display=kind==='watch'&&S.done?'':'none';if(kind==='watch'&&S.done)ln.pent.textContent='штраф '+sec(ln.fin-t)+' с';
+   ln.pent.style.display=kind==='watch'&&S.done?'':'none';if(kind==='watch'&&S.done)ln.pent.textContent=(SKIN==='ski'?'штрафной круг ':'штраф ')+sec(ln.fin-t)+' с';
    if(kind){const B=ln.bi;['search','mcp','dots','read','watch','check','no','place'].forEach(k=>B[k].style.display=k===kind?'':'none');
     const hy=ln.rig?-ln.spr.h+4:-(ln.spr.h+(ln.spr.dy||0))+6;
     ln.bdg.style.display='';ln.bdg.setAttribute('transform',`translate(${(rx+(ln.rig?10:0)).toFixed(1)},${(ry-hop+hy-20+(window.GIFMODE?0:Math.sin(RT*3)*1.5)).toFixed(1)})`);
