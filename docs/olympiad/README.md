@@ -1,7 +1,7 @@
 # Шуточная олимпиада MCP для 1С
 
 Три задачи серии `bp-olymp` показаны как забеги: бег с барьерами, биатлон и бег в мешках. На каждой дорожке - один
-настоящий сеанс агента: модель сама, модель с навыком и пять MCP. Все шаги, время и токены взяты из журналов сеансов.
+настоящий сеанс агента: модель сама, модель с навыком и пять MCP-серверов (Model Context Protocol, дальше просто MCP). Все шаги, время и токены взяты из журналов сеансов.
 
 > Это шуточная олимпиада: места, медали и штрафные секунды здесь для настроения, а не для выводов. Одна задача и один
 > сеанс на участника ничего не говорят о том, какой инструмент лучше. Все участники остаются друзьями.
@@ -69,12 +69,12 @@
 
 | Участник | Проект | Автор |
 |---|---|---|
-| code-index-mcp | [Regsorm/code-index-mcp](https://github.com/Regsorm/code-index-mcp) | Сергей Костяков |
-| rlm-tools-bsl | [Dach-Coin/rlm-tools-bsl](https://github.com/Dach-Coin/rlm-tools-bsl) | Роман Старченко |
-| unica | [IngvarConsulting/unica](https://github.com/IngvarConsulting/unica) | Игорь Апресов |
-| mcp-1c | [feenlace/mcp-1c](https://github.com/feenlace/mcp-1c) | Вячеслав Манкевич |
-| EDT-MCP | [DitriXNew/EDT-MCP](https://github.com/DitriXNew/EDT-MCP) | Дмитрий Шерстобитов |
-| навыки | [Nikolay-Shirokov/cc-1c-skills](https://github.com/Nikolay-Shirokov/cc-1c-skills) | Николай Широков |
+| code-index-mcp | `Regsorm/code-index-mcp` | Сергей Костяков |
+| rlm-tools-bsl | `Dach-Coin/rlm-tools-bsl` | Роман Старченко |
+| unica | `IngvarConsulting/unica` | Игорь Апресов |
+| mcp-1c | `feenlace/mcp-1c` | Вячеслав Манкевич |
+| EDT-MCP | `DitriXNew/EDT-MCP` | Дмитрий Шерстобитов |
+| навыки | `Nikolay-Shirokov/cc-1c-skills` | Николай Широков |
 
 ## На чём
 
