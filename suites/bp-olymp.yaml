@@ -1,0 +1,19 @@
+id: bp-olymp
+config: bp-3.0.210.11
+frozen: bp-v1
+# Picked from the bp-olymp-pilot run (one repeat): the instances where the MCP variants differ most in errors or time.
+# The baseline and skills variants are not rerun: their bp-v1 results on the same instances are used.
+instances:
+  - find-2.callers-namesakes#b4423f3b
+  - find.write-subscriptions#96cef083
+  - query-2.add-filter-via#8d2b93f6
+  - find-2.document-subscriptions#50c6e083
+models: [sonnet]
+repeats: 3
+seed: 2
+toolsets:
+  - {toolset: regsorm, version: "1.21.0+readme"}
+  - {toolset: feenlace, version: "1.25.1+f2654b9+hook"}
+  - {toolset: unica, version: "0.18.0+readme+fix+src+owner+hook"}
+  - {toolset: rlm, version: "1.53.0+llm+readme+hook"}
+  - {toolset: edt-mcp, version: "2.32.1+readme+hook"}

@@ -19,6 +19,14 @@ versions:
   # the probes) ran on builds of the same commits, -ldflags and Go 1.27.4 without these flags: the embedded paths and
   # VCS stamps differ, the code does not (the server reads neither). Their sha256 then: 99e2266 78d6717d,
   # 9ec70e3 9745b921, 75adf49 65c53548, 71b8f22 62bd82bf, 1bfee22 c09db5e2, 1641b55 a1ca229f, ba99317 54940910.
+  # the olympiad (20.12): main with the changes accepted after 1.25.1 (no release yet), and the bench hook
+  "1.25.1+f2654b9": {date: 2026-12-19, label: "1.25.1+ (main 19.12)", exe: mcp-1c-windows-amd64.exe,
+                     sha256: 214ffda126473979cd703a4e3fa4f4b42c75de0193cdbc54e517e0d26d7dff2b,
+                     git: {repo: "https://github.com/feenlace/mcp-1c", commit: f2654b93bbb17f05091cfeae7053c7ba97df2a3a,
+                           env: {CGO_ENABLED: "0", GOOS: windows, GOARCH: amd64, GOTOOLCHAIN: go1.27.4, GOAMD64: v1, GOFLAGS: "", GOEXPERIMENT: ""},
+                           build: [go, build, -trimpath, -buildvcs=false, -ldflags, "-s -w -X main.version=dev-f2654b93", -o, ../mcp-1c-windows-amd64.exe, ./cmd/mcp-1c/]}}
+  "1.25.1+f2654b9+hook": {date: 2026-12-19, label: "1.25.1+ (main 19.12) + хук стенда", same_build_as: "1.25.1+f2654b9",
+                         agent: {hooks: {PreToolUse: [{matcher: "Grep|Glob|Bash|PowerShell", hooks: [{type: command, command: "python {bench_fwd}/tools/search_guard.py feenlace", timeout: 10}]}]}}}
   # no release on 12.12: main with accepted changes not yet released; tables show it as "1.25.1+"
   "1.25.1+99e2266": {date: 2026-12-12, label: "1.25.1+", exe: mcp-1c-windows-amd64.exe,
                      sha256: 82bf124aa5abd6eb6dbf39560ba9fa03e253db184d57b7325117dd0e1df202a8,

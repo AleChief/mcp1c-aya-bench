@@ -3,6 +3,16 @@ name: Regsorm/code-index-mcp (bsl-indexer)
 source: xml
 capabilities: [read]
 versions:
+  # the olympiad (20.12): the latest release, set up as its README says with its own guard (only through the index)
+  "1.21.0":  {date: 2026-12-19, url: "https://github.com/Regsorm/code-index-mcp/releases/download/v1.21.0/bsl-indexer-windows-x64.zip",
+              sha256: 660b66d4cecdc56bdcbf7d840abca3d176d6b3f51c7c13161b0b1eea5714b87c, exe: bsl-indexer.exe}
+  "1.21.0+readme": {date: 2026-12-19, label: "1.21.0 + гард", same_build_as: "1.21.0",
+              agent: {files: [{url: "https://github.com/Regsorm/code-index-mcp/releases/download/v1.21.0/code-index-guard-windows-x64.zip",
+                                sha256: a813f896d44e7e590eee8c2267fcc37577b19da15af6a5027a422c17012d5c73, extract: guard}],
+                      config: {"{agent}\\guard\\code-index-guard.toml": "daemon_toml = \"{home_fwd}/daemon.toml\"\n"},
+                      hooks: {PreToolUse: [{matcher: "Read|Grep|Glob|Bash|PowerShell",
+                                             hooks: [{type: command, command: "{agent_fwd}/guard/code-index-guard.exe", timeout: 10}]}],
+                              SessionStart: [{hooks: [{type: command, command: "{agent_fwd}/guard/code-index-guard.exe --list-roots", timeout: 10}]}]}}}
   "1.18.0":  {date: 2026-11-26, url: "https://github.com/Regsorm/code-index-mcp/releases/download/v1.18.0/bsl-indexer-windows-x64.zip",
               sha256: a141cd751904f3c2def94a9f3c823aa989735a3df4ab641f34a5a010d710b4eb, exe: bsl-indexer.exe}
   "1.19.15": {date: 2026-12-10, url: "https://github.com/Regsorm/code-index-mcp/releases/download/v1.19.15/bsl-indexer-windows-x64.zip",

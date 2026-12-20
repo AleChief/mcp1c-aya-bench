@@ -3,6 +3,37 @@ name: IngvarConsulting/unica
 source: xml
 capabilities: [read, write]
 versions:
+  # the olympiad (20.12): the shared-daemon setup below and the bench hook. The plugin downloads the bsl-analyzer runtime
+  # only in an agent session, so the warm-up of a new home answers "bundled_tool_missing: bsl-analyzer": copy the pinned
+  # runtimes\bsl-analyzer\<version> directory from a home where unica already ran; the first search then builds the
+  # analyzer cache (about 9 min on the accounting configuration)
+  "0.18.0+readme+fix+src+owner+hook": {date: 2026-12-14, label: "0.18.0 (плагин, владелец демона) + хук стенда", same_build_as: "0.18.0",
+                       ws_subdir: "src/cf",
+                       ws_project: {"v8project.yaml": "format: DESIGNER\nsource-set:\n  - name: main\n    type: CONFIGURATION\n    path: 'src/cf'\n"},
+                       agent: {files: [{git: "https://github.com/IngvarConsulting/unica-marketplace",
+                                        commit: a291fb717619ab860c5605d7c5eec5ffe5c634f5, dest: marketplace}],
+                               plugin: "{agent}\\marketplace\\plugins\\unica",
+                               hooks: {PreToolUse: [{matcher: "Grep|Glob|Bash|PowerShell", hooks: [{type: command, command: "python {bench_fwd}/tools/search_guard.py unica", timeout: 10}]}]}},
+                       mcp: {command: ["python", "{bench}\\tools\\mcp_strip_tasks.py", "--wait",
+                                       "{agent}\\marketplace\\plugins\\unica\\bootstrap\\bin\\win-x64\\unica-bootstrap.exe",
+                                       "run", "--plugin-root", "{agent}\\marketplace\\plugins\\unica"], cwd: "{ws}"},
+                       env: {UNICA_RUNTIME_CACHE_DIR: "{home}\\runtimes", UNICA_CACHE_DIR: "{home}\\cache",
+                             UNICA_PROVIDER_STATE_DIR: "{home}\\state", UNICA_HOST_CONTEXT_REQUIRED: "1",
+                             UNICA_WINDOWS_DAEMON_OWNER: "1",
+                             CLAUDE_PROJECT_DIR: "{ws}"},
+                       # the plugin README, "Shared daemon owner on Windows": the standard launcher ends the daemon with
+                       # the first session, the owner process keeps one daemon (and the analyzer service) for all of them
+                       daemon: {command: ["{agent}\\marketplace\\plugins\\unica\\bootstrap\\bin\\win-x64\\unica-bootstrap.exe",
+                                          "daemon-owner", "--plugin-root", "{agent}\\marketplace\\plugins\\unica"],
+                                env: {UNICA_RUNTIME_CACHE_DIR: "{home}\\runtimes", UNICA_CACHE_DIR: "{home}\\cache",
+                                      UNICA_PROVIDER_STATE_DIR: "{home}\\state"},
+                                ready_log: {file: daemon.out, text: "Unica daemon owner ready"}, stop: kill, before_warmup: true,
+                                # the stand ends the owner by killing it, and a killed analyzer service leaves its
+                                # record behind: with the record the next start answers "search provider failed"
+                                clean: ["cache\\services"]},
+                       warmup: {tool: unica.search, args: {query: "OnCreateAtServer", role: symbol, limit: 1},
+                                poll_args: {waitMs: 5000}, retry_s: 3, timeout: 1800},
+                       spawned_cmdline: "{home}"}
   "0.17.0":           {date: 2026-11-29, url: "https://github.com/IngvarConsulting/unica/releases/download/v0.17.0/unica-runtime-win-x64.tar.gz",
                        sha256: 5089f80b6bf2a5bd71094376a3effb2f43e97a4985e7137e21353a825be64bdd, exe: bin/win-x64/unica.exe,
                        # own daemon state: in the shared ~/.unica a later 0.18 left the 0.17 daemon directory unreadable
