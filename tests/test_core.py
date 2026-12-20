@@ -561,6 +561,23 @@ class WorkspaceResetTest(unittest.TestCase):
             run._Slot({"toolset": "baseline", "version": None}, "cfg", "55", lambda m: None, Path("results"))
         reset.assert_called_once()
 
+    def test_workspace_is_reset_before_the_index_and_the_daemon(self):
+        from types import SimpleNamespace
+        from unittest import mock
+        order = []
+        s = SimpleNamespace(id="x", version="1", ws=Path("ws"), src=Path("ws"), m={}, v={}, load_secrets=lambda: [],
+                            start_daemon=lambda mask: order.append("daemon"), mcp_entry=lambda: {})
+        with mock.patch.object(env, "manifest", return_value={"servers": ["x"]}), \
+                mock.patch.object(env, "Server", return_value=s), \
+                mock.patch("bench.fetch.verify"), \
+                mock.patch.object(env, "config_paths", return_value={"xml": "dump"}), \
+                mock.patch.object(env, "reset", side_effect=lambda *a, **k: order.append("reset") or []), \
+                mock.patch.object(run, "prepare_workspace", side_effect=lambda *a: order.append("workspace")), \
+                mock.patch.object(env, "restore_mtimes", return_value=0), \
+                mock.patch.object(run, "ensure_index", side_effect=lambda *a: order.append("index")):
+            run.prepare({"toolset": "t", "version": "1"}, "cfg", "55", lambda m: None)
+        self.assertEqual(order, ["reset", "workspace", "index", "daemon"])
+
     def test_write_session_is_reset_when_the_check_fails(self):
         import tempfile
         from types import SimpleNamespace

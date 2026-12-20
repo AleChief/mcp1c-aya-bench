@@ -190,8 +190,9 @@ def run(a) -> None:
         client = HttpClient(env.manifest("servers", "edt-mcp")["mcp"]["url"])
     else:
         s = env.Server(a.server, a.version, a.config)
+        s.load_secrets()   # a variant with a key (rlm+llm) does not start without it
         s.start_daemon(a.mask)
-        e = s.mcp_entry()
+        e = s.client_entry()
         client = StdioClient(e["command"], cwd=e["cwd"], env=e["env"])
     try:
         with client as c:

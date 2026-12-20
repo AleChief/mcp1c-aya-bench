@@ -13,15 +13,17 @@ versions:
   "1.24.7+hook": {date: 2026-11-25, label: "1.24.7 + хук стенда", same_build_as: "1.24.7",
                  agent: {hooks: {PreToolUse: [{matcher: "Grep|Glob|Bash|PowerShell", hooks: [{type: command, command: "python {bench_fwd}/tools/search_guard.py feenlace", timeout: 10}]}]}}}
   # Builds from source (git): -trimpath, -buildvcs=false and GOTOOLCHAIN keep local paths, VCS stamps and the local Go
-  # out of the binary, so the sha256 holds on any machine. What was measured until 19.12 (the series of the articles,
+  # out of the binary, so the sha256 holds on any machine; the checkout keeps the stored line endings (fetch.py), since
+  # the build embeds the 1C extension's files. Hashes before 20.12 came from a CRLF checkout (Git for Windows
+  # core.autocrlf=true): the same extension with other line endings, a different sha256 on Linux. What was measured until 19.12 (the series of the articles,
   # the probes) ran on builds of the same commits, -ldflags and Go 1.27.4 without these flags: the embedded paths and
   # VCS stamps differ, the code does not (the server reads neither). Their sha256 then: 99e2266 78d6717d,
   # 9ec70e3 9745b921, 75adf49 65c53548, 71b8f22 62bd82bf, 1bfee22 c09db5e2, 1641b55 a1ca229f, ba99317 54940910.
   # no release on 12.12: main with accepted changes not yet released; tables show it as "1.25.1+"
   "1.25.1+99e2266": {date: 2026-12-12, label: "1.25.1+", exe: mcp-1c-windows-amd64.exe,
-                     sha256: 8b4280dce63847dab1395b19fa8cc6bcd0e51b930173ac0a31ad8cffbba01ecc,
+                     sha256: 82bf124aa5abd6eb6dbf39560ba9fa03e253db184d57b7325117dd0e1df202a8,
                      git: {repo: "https://github.com/feenlace/mcp-1c", commit: 99e2266783dca166672d58f0f265818d2e2cead4,
-                           env: {CGO_ENABLED: "0", GOOS: windows, GOARCH: amd64, GOTOOLCHAIN: go1.27.4},
+                           env: {CGO_ENABLED: "0", GOOS: windows, GOARCH: amd64, GOTOOLCHAIN: go1.27.4, GOAMD64: v1, GOFLAGS: "", GOEXPERIMENT: ""},
                            build: [go, build, -trimpath, -buildvcs=false, -ldflags, "-s -w -X main.version=dev-99e22667", -o, ../mcp-1c-windows-amd64.exe, ./cmd/mcp-1c/]}}
   "1.25.1+99e2266+hook": {date: 2026-12-12, label: "1.25.1+ + хук стенда", same_build_as: "1.25.1+99e2266",
                          agent: {hooks: {PreToolUse: [{matcher: "Grep|Glob|Bash|PowerShell", hooks: [{type: command, command: "python {bench_fwd}/tools/search_guard.py feenlace", timeout: 10}]}]}}}
@@ -29,9 +31,9 @@ versions:
   # waiting for the index instead of the "building" refusal (mcp_wait_ready.py, issue #97); tables mark it "+ маршрут"
   # main on 16.12 for the English-config series: 26 of the 36 implemented findings are in main only
   "1.25.1+9ec70e3": {date: 2026-12-15, label: "1.25.1+", exe: mcp-1c-windows-amd64.exe,
-                     sha256: a9463fbdb2f586c7108464915c21e390b154406dc7223b5d45e4359559614859,
+                     sha256: ffee0ced191fcf29de96c31a70ed7e05b8cdda88d6195e44bcbcee976d44835c,
                      git: {repo: "https://github.com/feenlace/mcp-1c", commit: 9ec70e360416cd83fe4d2a3b90a54e3c4e818b1d,
-                           env: {CGO_ENABLED: "0", GOOS: windows, GOARCH: amd64, GOTOOLCHAIN: go1.27.4},
+                           env: {CGO_ENABLED: "0", GOOS: windows, GOARCH: amd64, GOTOOLCHAIN: go1.27.4, GOAMD64: v1, GOFLAGS: "", GOEXPERIMENT: ""},
                            build: [go, build, -trimpath, -buildvcs=false, -ldflags, "-s -w -X main.version=dev-9ec70e3", -o, ../mcp-1c-windows-amd64.exe, ./cmd/mcp-1c/]}}
   "1.25.1+9ec70e3+hook": {date: 2026-12-15, label: "1.25.1+ + хук стенда", same_build_as: "1.25.1+9ec70e3",
                          agent: {hooks: {PreToolUse: [{matcher: "Grep|Glob|Bash|PowerShell", hooks: [{type: command, command: "python {bench_fwd}/tools/search_guard.py feenlace", timeout: 10}]}]}}}
@@ -60,9 +62,9 @@ versions:
                                    {path: ConfigDumpInfo.xml, delete_lines: "\"EventSubscription\\.TarifficationFormReceiptDataProcessor\""}]}
   # main one commit later (16.12): search_code shows the file path in results (#99)
   "1.25.1+75adf49": {date: 2026-12-16, label: "1.25.1+", exe: mcp-1c-windows-amd64.exe,
-                     sha256: c873e9ba74b7c7867e846f098f7f1720f6325f3d6259a18b73ff1597878ded9c,
+                     sha256: c3d3bd48025e48da9453a01353dbc11f59c0a56799befb82831ddff7ddb1ac04,
                      git: {repo: "https://github.com/feenlace/mcp-1c", commit: 75adf494446f448890d0bb4292df24568bfa949a,
-                           env: {CGO_ENABLED: "0", GOOS: windows, GOARCH: amd64, GOTOOLCHAIN: go1.27.4},
+                           env: {CGO_ENABLED: "0", GOOS: windows, GOARCH: amd64, GOTOOLCHAIN: go1.27.4, GOAMD64: v1, GOFLAGS: "", GOEXPERIMENT: ""},
                            build: [go, build, -trimpath, -buildvcs=false, -ldflags, "-s -w -X main.version=dev-75adf49", -o, ../mcp-1c-windows-amd64.exe, ./cmd/mcp-1c/]}}
   "1.25.1+75adf49+hook": {date: 2026-12-16, label: "1.25.1+ + хук стенда", same_build_as: "1.25.1+75adf49",
                          agent: {hooks: {PreToolUse: [{matcher: "Grep|Glob|Bash|PowerShell", hooks: [{type: command, command: "python {bench_fwd}/tools/search_guard.py feenlace", timeout: 10}]}]}}}
@@ -77,31 +79,31 @@ versions:
                                    {path: ConfigDumpInfo.xml, delete_lines: "\"EventSubscription\\.TarifficationFormReceiptDataProcessor\""}]}
   # main on 17.12, the versions cut-off of the article: an empty search says how old the dump check is (#102)
   "1.25.1+71b8f22": {date: 2026-12-17, label: "1.25.1+", exe: mcp-1c-windows-amd64.exe,
-                     sha256: 61c2800b0af59988d8b2aa47e5bf8c3e78ceb37e06de03e6cdb706b7b910f048,
+                     sha256: a82c660156284ad89aa05d78f31704b664fb6f1edae25917c11438cb5b5a14a0,
                      git: {repo: "https://github.com/feenlace/mcp-1c", commit: 71b8f224c2255e2f6c394f4c928865a2511b81ba,
-                           env: {CGO_ENABLED: "0", GOOS: windows, GOARCH: amd64, GOTOOLCHAIN: go1.27.4},
+                           env: {CGO_ENABLED: "0", GOOS: windows, GOARCH: amd64, GOTOOLCHAIN: go1.27.4, GOAMD64: v1, GOFLAGS: "", GOEXPERIMENT: ""},
                            build: [go, build, -trimpath, -buildvcs=false, -ldflags, "-s -w -X main.version=dev-71b8f22", -o, ../mcp-1c-windows-amd64.exe, ./cmd/mcp-1c/]}}
   "1.25.1+71b8f22+hook": {date: 2026-12-17, label: "1.25.1+ + хук стенда", same_build_as: "1.25.1+71b8f22",
                          agent: {hooks: {PreToolUse: [{matcher: "Grep|Glob|Bash|PowerShell", hooks: [{type: command, command: "python {bench_fwd}/tools/search_guard.py feenlace", timeout: 10}]}]}}}
   # main after the cut-off, taken on 17.12 by the owner's decision: the subscriptions tool no longer fails on a
   # source of manager types (#100), so the cut-off build can be compared with the other servers on subscriptions
   "1.25.1+1bfee22": {date: 2026-12-17, label: "1.25.1+", exe: mcp-1c-windows-amd64.exe,
-                     sha256: 68a2718b5b57883d5014f71272cad8244ee170ae231d5b082edf37a54a8cc017,
+                     sha256: 4b93e8e2f7530ba1c6efd29406539c4457f3fa941a4a15998865b26fa9b677c4,
                      git: {repo: "https://github.com/feenlace/mcp-1c", commit: 1bfee223155147e9b7edeb7434bda1e24ce77342,
-                           env: {CGO_ENABLED: "0", GOOS: windows, GOARCH: amd64, GOTOOLCHAIN: go1.27.4},
+                           env: {CGO_ENABLED: "0", GOOS: windows, GOARCH: amd64, GOTOOLCHAIN: go1.27.4, GOAMD64: v1, GOFLAGS: "", GOEXPERIMENT: ""},
                            build: [go, build, -trimpath, -buildvcs=false, -ldflags, "-s -w -X main.version=dev-1bfee22", -o, ../mcp-1c-windows-amd64.exe, ./cmd/mcp-1c/]}}
   # main after the article cut-off, only to answer feenlace #104/#105 (predefined in metadata_summary, search_code all_of);
   # not in any suite
   "1.25.1+1641b55": {date: 2026-12-17, label: "main 1641b55", exe: mcp-1c-windows-amd64.exe,
-                     sha256: f2905a9274a03bc4db08b5c56e9d3d72a444e87f1df3467b7cbad74eb74899b7,
+                     sha256: 8915b62c3d4525ccc33f1c85fa60f755da704432db0ec89dfa6b1da400f2bd5f,
                      git: {repo: "https://github.com/feenlace/mcp-1c", commit: 1641b55fcef6dab3c431b11617abb38a0079543b,
-                           env: {CGO_ENABLED: "0", GOOS: windows, GOARCH: amd64, GOTOOLCHAIN: go1.27.4},
+                           env: {CGO_ENABLED: "0", GOOS: windows, GOARCH: amd64, GOTOOLCHAIN: go1.27.4, GOAMD64: v1, GOFLAGS: "", GOEXPERIMENT: ""},
                            build: [go, build, -trimpath, -buildvcs=false, -ldflags, "-s -w -X main.version=dev-1641b55", -o, ../mcp-1c-windows-amd64.exe, ./cmd/mcp-1c/]}}
   # main after the cut-off, only to answer feenlace #106 (path errors of image_grid / register_schema); not in any suite
   "1.25.1+ba99317": {date: 2026-12-18, label: "main ba99317", exe: mcp-1c-windows-amd64.exe,
-                     sha256: 0c16fc15c6f5fe11674d4334c52778129f3f6163bef5b498467790ede958d987,
+                     sha256: 81696d022167d6bb7b112d8d5fb24bfb892bee7bf437f0fdedc23b2c85de895a,
                      git: {repo: "https://github.com/feenlace/mcp-1c", commit: ba993176f18a4dfbd9483b93c8fdb8b0aa060686,
-                           env: {CGO_ENABLED: "0", GOOS: windows, GOARCH: amd64, GOTOOLCHAIN: go1.27.4},
+                           env: {CGO_ENABLED: "0", GOOS: windows, GOARCH: amd64, GOTOOLCHAIN: go1.27.4, GOAMD64: v1, GOFLAGS: "", GOEXPERIMENT: ""},
                            build: [go, build, -trimpath, -buildvcs=false, -ldflags, "-s -w -X main.version=dev-ba99317", -o, ../mcp-1c-windows-amd64.exe, ./cmd/mcp-1c/]}}
   "1.25.1+1bfee22+hook": {date: 2026-12-17, label: "1.25.1+ + хук стенда", same_build_as: "1.25.1+1bfee22",
                          agent: {hooks: {PreToolUse: [{matcher: "Grep|Glob|Bash|PowerShell", hooks: [{type: command, command: "python {bench_fwd}/tools/search_guard.py feenlace", timeout: 10}]}]}}}

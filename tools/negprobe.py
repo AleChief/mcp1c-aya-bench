@@ -152,6 +152,7 @@ def main():
     a = ap.parse_args()
     env.set_affinity(os.getpid(), "0x" + a.mask)
     s = env.Server(a.server, a.version, a.config)
+    s.load_secrets()   # a variant with a key (rlm+llm) does not start without it
     a.reference = a.reference or str(Path(env.machine()["work"]) / "probe" / "recount.json")
     work = Path(a.reference).parent
     cs = cases(s.xml_src, load_reference(Path(a.reference)), a.n, a.seed,
@@ -160,7 +161,7 @@ def main():
     ask_id = a.ask or ask_id
     if not a.no_daemon:
         s.start_daemon(a.mask)
-    e = s.mcp_entry()
+    e = s.client_entry()
     rows = []
     try:
         with connect(e) as c:
