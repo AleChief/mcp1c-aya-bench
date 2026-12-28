@@ -1,0 +1,5 @@
+id: bp-3.0.210.11-ext
+name: "1С:Бухгалтерия предприятия, ред. 3.0 (с расширением)"
+version: 3.0.210.11
+language: ru
+sources: {xml: "{machine.configs.bp-3.0.210.11-ext.xml}"}
