@@ -1,0 +1,120 @@
+[
+  {
+    "id": "demo-ext-list",
+    "op": "O1.2",
+    "class": "list-by-prefix",
+    "label": "объекты вида по началу имени",
+    "unit": "name",
+    "vars": {
+      "kind": "ExternalDataProcessor",
+      "prefix": "Плакат",
+      "part": "ext"
+    },
+    "truth": [
+      "ПлакатПолива"
+    ]
+  },
+  {
+    "id": "demo-ext-members",
+    "op": "O2.1",
+    "class": "members",
+    "label": "состав объекта: реквизиты, ТЧ, измерения, ресурсы",
+    "unit": "name",
+    "vars": {
+      "kind": "ExternalDataProcessor",
+      "name": "ПлакатПолива",
+      "part": "ext"
+    },
+    "truth": [
+      "Теплица",
+      "ДатаПлаката"
+    ]
+  },
+  {
+    "id": "demo-ext-outline",
+    "op": "O6.2",
+    "class": "module-outline",
+    "label": "методы модуля",
+    "unit": "name",
+    "vars": {
+      "path": "ПлакатПолива/Ext/ObjectModule.bsl",
+      "part": "ext"
+    },
+    "truth": [
+      "ТекстПлаката",
+      "СписокКультур"
+    ]
+  },
+  {
+    "id": "demo-ext-callers",
+    "op": "O7.1",
+    "class": "callers",
+    "label": "кто вызывает метод",
+    "unit": "file+procedure",
+    "vars": {
+      "module": "ПоливТеплиц",
+      "method": "ЛитровНаТеплицу"
+    },
+    "truth": [
+      [
+        "CommonModules/ПоливТеплиц/Ext/Module.bsl",
+        "ПодготовитьПолив"
+      ],
+      [
+        "Catalogs/Теплицы/Forms/КарточкаТеплицы/Ext/Form/Module.bsl",
+        "ТекстПодсказки"
+      ],
+      [
+        "ПлакатПолива/Ext/ObjectModule.bsl",
+        "ТекстПлаката"
+      ]
+    ]
+  },
+  {
+    "id": "demo-ext-callees",
+    "op": "O7.2",
+    "class": "callees",
+    "label": "какие методы конфигурации вызывает метод",
+    "unit": "name",
+    "vars": {
+      "path": "ПлакатПолива/Ext/ObjectModule.bsl",
+      "method": "ТекстПлаката",
+      "part": "ext"
+    },
+    "truth": [
+      "ПоливТеплиц.ЛитровНаТеплицу",
+      "СводкаТеплиц.СредняяВлажность",
+      "СписокКультур"
+    ]
+  },
+  {
+    "id": "demo-ext-queries",
+    "op": "O14.1",
+    "class": "module-queries",
+    "label": "какие таблицы читают запросы модуля",
+    "unit": "name",
+    "compare_key": "set('Kind.Name')",
+    "vars": {
+      "path": "ПлакатПолива/Ext/ObjectModule.bsl",
+      "part": "ext"
+    },
+    "truth": [
+      "AccumulationRegister.ПосаженныеКусты",
+      "Catalog.Культуры"
+    ]
+  },
+  {
+    "id": "demo-ext-no-such-method",
+    "op": "O7.1",
+    "class": "callers",
+    "label": "кто вызывает метод",
+    "unit": "file+procedure",
+    "vars": {
+      "module": "ПоливТеплиц",
+      "method": "ЛитровНаОранжерею"
+    },
+    "truth": {
+      "not_found": true
+    }
+  }
+]

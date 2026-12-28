@@ -1,0 +1,7 @@
+# runs of your own: answers carry the code of the configuration
+runs/
+build_index-*.json
+# the tables of the article are published; results/ in the .gitignore of the root is about the journals of agent sessions
+!results/
+# working folders of the open sample
+.sample/

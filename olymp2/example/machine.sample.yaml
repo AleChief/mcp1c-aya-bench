@@ -1,0 +1,13 @@
+# Настройки открытого набора. Скопируйте файл в корень репозитория под именем machine.yaml, менять ничего не нужно.
+# Относительный путь здесь считается от корня репозитория.
+bin_cache: olymp2/.sample/bin       # сюда fetch.py скачает MCP
+work: olymp2/.sample/work           # индексы
+workspaces: olymp2/.sample/ws       # рабочие копии выгрузки
+results: ./results
+rg: rg
+affinity: {heavy: "F", timing: "F"}
+configs:
+  bp-3.0.210.11:                    # имя записи менять нельзя, выгрузка может быть любой
+    xml: olymp2/example/dump/base         # конфигурация
+    ext: olymp2/example/dump/ext          # расширение
+    external: olymp2/example/external     # внешние отчёты и обработки

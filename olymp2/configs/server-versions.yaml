@@ -1,0 +1,11 @@
+# Versions of the second olympiad on top of servers/<id>/server.yaml; build_index.py adds them in memory.
+# "+base" and "+cf" are the same builds, the main dump lies one directory lower to leave room for an extension beside it.
+regsorm:
+  "1.28.0":  {date: 2026-12-25, url: "https://github.com/Regsorm/code-index-mcp/releases/download/v1.28.0/bsl-indexer-windows-x64.zip",
+              sha256: 2a726118c2799bf68abd92d508de0be054105a4f61265cbd54ab8de8e6cea87b, exe: bsl-indexer.exe}
+  "1.28.0+base": {date: 2026-12-25, label: "1.28.0, выгрузка в base", same_build_as: "1.28.0", ws_subdir: "base"}
+rlm:
+  "1.53.0+cf": {date: 2026-11-26, label: "1.53.0, выгрузка в cf", same_build_as: "1.53.0", ws_subdir: "cf"}
+feenlace:
+  "1.30.1": {date: 2026-12-22, url: "https://github.com/feenlace/mcp-1c/releases/download/v1.30.1/mcp-1c-windows-amd64.exe",
+             sha256: 9bebefdda5da910cabdb173cd15436b5cea91513c34b67b21b50b7be971d6c0a, exe: mcp-1c-windows-amd64.exe}

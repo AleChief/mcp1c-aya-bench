@@ -12,6 +12,8 @@ affinity: {heavy: "FF000", timing: "55"}
 configs:
   bp-3.0.210.11:
     xml: C:/dumps/bp30-xml          # Configurator XML dump (DumpConfigToFiles)
+    # ext: C:/dumps/my-extension       # olymp2 only: XML dump of an extension (its own Configuration.xml inside)
+    # external: C:/dumps/external      # olymp2 only: external reports and data processors in XML, <Name>.xml and folder <Name>
     edt: C:/dumps/bp30-edt          # EDT project (folder with src/Configuration/Configuration.mdo)
     infobase: C:/dumps/bp30-demo    # file infobase with the demo data of the same release (query block scoring)
 # Python with pywin32 for the COM worker (query block)

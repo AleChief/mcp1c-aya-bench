@@ -1,0 +1,252 @@
+[
+  {
+    "id": "demo-subsystem",
+    "op": "O1.3",
+    "class": "subsystem-content",
+    "label": "прямой состав подсистемы",
+    "unit": "name",
+    "compare_key": "set('Kind.Name')",
+    "vars": {
+      "subsystem": "УборкаУрожая"
+    },
+    "truth": [
+      "Catalog.Культуры",
+      "Document.СборУрожая",
+      "AccumulationRegister.СобранныйУрожай"
+    ]
+  },
+  {
+    "id": "demo-members",
+    "op": "O2.1",
+    "class": "members",
+    "label": "состав объекта: реквизиты, ТЧ, измерения, ресурсы",
+    "unit": "name",
+    "vars": {
+      "kind": "Catalog",
+      "name": "Теплицы"
+    },
+    "truth": [
+      "ПлощадьГрядок",
+      "Обогрев",
+      "дт_НомерДатчика"
+    ],
+    "truth_origin": [
+      "main",
+      "main",
+      "ext"
+    ]
+  },
+  {
+    "id": "demo-enum-values",
+    "op": "O2.4",
+    "class": "enum-values",
+    "label": "значения перечисления",
+    "unit": "name",
+    "vars": {
+      "name": "РежимыОбогрева"
+    },
+    "truth": [
+      "Выключен",
+      "Дежурный",
+      "Усиленный"
+    ]
+  },
+  {
+    "id": "demo-no-such-object",
+    "op": "O2.6",
+    "class": "object-forms",
+    "label": "формы объекта",
+    "unit": "name",
+    "vars": {
+      "object": "Catalog.Оранжереи"
+    },
+    "truth": {
+      "not_found": true
+    }
+  },
+  {
+    "id": "demo-property",
+    "op": "O2.7",
+    "class": "object-property",
+    "label": "значение свойства объекта",
+    "unit": "value",
+    "vars": {
+      "object": "AccumulationRegister.СобранныйУрожай",
+      "property": "RegisterType"
+    },
+    "truth": [
+      "Turnovers"
+    ]
+  },
+  {
+    "id": "demo-definition",
+    "op": "O5.1",
+    "class": "definition",
+    "label": "где определён метод",
+    "unit": "file",
+    "vars": {
+      "name": "СобраноКилограммов"
+    },
+    "truth": [
+      "CommonModules/СводкаТеплиц/Ext/Module.bsl"
+    ]
+  },
+  {
+    "id": "demo-method-body",
+    "op": "O6.1",
+    "class": "method-body",
+    "label": "тело метода",
+    "unit": "range",
+    "vars": {
+      "path": "CommonModules/ПоливТеплиц/Ext/Module.bsl",
+      "method": "дт_ЛитровНаТеплицу",
+      "part": "ext"
+    },
+    "truth": {
+      "start": 3,
+      "end": 12,
+      "sha1": "66f9e4f30a7dfe718dce815abd4ce5340f9aef89"
+    },
+    "truth_origin": "ext"
+  },
+  {
+    "id": "demo-callers",
+    "op": "O7.1",
+    "class": "callers",
+    "label": "кто вызывает метод",
+    "unit": "file+procedure",
+    "vars": {
+      "module": "ПоливТеплиц",
+      "method": "ЛитровНаТеплицу"
+    },
+    "truth": [
+      [
+        "CommonModules/ПоливТеплиц/Ext/Module.bsl",
+        "ПодготовитьПолив"
+      ],
+      [
+        "Catalogs/Теплицы/Forms/КарточкаТеплицы/Ext/Form/Module.bsl",
+        "ТекстПодсказки"
+      ],
+      [
+        "CommonModules/дт_Тревоги/Ext/Module.bsl",
+        "ПроверитьТеплицу"
+      ],
+      [
+        "CommonModules/ПоливТеплиц/Ext/Module.bsl",
+        "дт_ЛитровНаТеплицу"
+      ]
+    ],
+    "truth_origin": [
+      "main",
+      "main",
+      "ext",
+      "ext"
+    ]
+  },
+  {
+    "id": "demo-callees",
+    "op": "O7.2",
+    "class": "callees",
+    "label": "какие методы конфигурации вызывает метод",
+    "unit": "name",
+    "vars": {
+      "path": "CommonModules/дт_Тревоги/Ext/Module.bsl",
+      "method": "ПроверитьТеплицу",
+      "part": "ext"
+    },
+    "truth": [
+      "СводкаТеплиц.СредняяВлажность",
+      "ПоливТеплиц.ЛитровНаТеплицу",
+      "ТекстТревоги"
+    ]
+  },
+  {
+    "id": "demo-subscriptions",
+    "op": "O9.1",
+    "class": "subscriptions",
+    "label": "подписки на события объекта",
+    "unit": "name",
+    "vars": {
+      "object": "Document.ПосадкаРассады"
+    },
+    "truth": [
+      "КонтрольПосадки",
+      "ОтметкаВЖурнале"
+    ]
+  },
+  {
+    "id": "demo-posting",
+    "op": "O10.1",
+    "class": "posting",
+    "label": "по каким регистрам двигается документ (объявлено)",
+    "unit": "name",
+    "compare_key": "set('Kind.Name')",
+    "vars": {
+      "document": "СборУрожая"
+    },
+    "truth": [
+      "AccumulationRegister.СобранныйУрожай",
+      "AccumulationRegister.ПосаженныеКусты"
+    ]
+  },
+  {
+    "id": "demo-form-handlers",
+    "op": "O11.1",
+    "class": "forms",
+    "label": "обработчики событий формы",
+    "unit": "name",
+    "vars": {
+      "object": "Catalog.Теплицы",
+      "form": "КарточкаТеплицы"
+    },
+    "truth": [
+      "ПриПовторномОткрытии",
+      "ПлощадьГрядокПриИзменении",
+      "ОбогревПриИзменении"
+    ]
+  },
+  {
+    "id": "demo-roles",
+    "op": "O13.1",
+    "class": "roles",
+    "label": "какие роли дают право на объект",
+    "unit": "name",
+    "vars": {
+      "object": "Document.СборУрожая",
+      "right": "Insert"
+    },
+    "truth": [
+      "Садовод",
+      "СтаршийАгроном"
+    ]
+  },
+  {
+    "id": "demo-module-queries",
+    "op": "O14.1",
+    "class": "module-queries",
+    "label": "какие таблицы читают запросы модуля",
+    "unit": "name",
+    "compare_key": "set('Kind.Name')",
+    "vars": {
+      "path": "CommonModules/СводкаТеплиц/Ext/Module.bsl"
+    },
+    "truth": [
+      "InformationRegister.ПоказанияКлимата",
+      "AccumulationRegister.СобранныйУрожай"
+    ]
+  },
+  {
+    "id": "demo-job",
+    "op": "O19.3",
+    "class": "jobs",
+    "label": "какой метод выполняет регламентное задание",
+    "unit": "module.method",
+    "vars": {
+      "job": "ВечернийПолив"
+    },
+    "truth": [
+      "ПоливТеплиц.ПодготовитьПолив"
+    ]
+  }
+]
